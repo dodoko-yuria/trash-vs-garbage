@@ -1,190 +1,121 @@
-name: Build navigation fix
+name: Build Morphe patches
 
 on:
   workflow_dispatch:
     inputs:
-      validate_only:
-        description: 'Validate the patch without building an APK'
+      smoke_test:
+        description: 'Apply the bundle to the official Obtainium ARM64 APK'
         type: boolean
-        default: false
+        default: true
   push:
     branches: [main]
     paths:
-      - 'patches/**'
+      - 'patches/src/**'
       - '.github/workflows/build.yml'
 
 permissions:
   contents: read
+  packages: read
 
 concurrency:
-  group: navigation-fix-${{ github.ref }}
+  group: morphe-patches-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
   build:
     runs-on: ubuntu-latest
-    timeout-minutes: 45
-    env:
-      VALIDATE_ONLY: ${{ inputs.validate_only == true }}
+    timeout-minutes: 20
     steps:
-      - name: Checkout patch
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - name: Checkout Trash Vs Garbage
+        uses: actions/checkout@v7
         with:
           persist-credentials: false
 
-      - name: Checkout pinned Obtainium source
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - name: Checkout official Morphe build template
+        uses: actions/checkout@v7
         with:
-          repository: ImranR98/Obtainium
-          ref: fe2479d751aba4c787661cfbd313c06db89e606c
-          path: upstream
+          repository: MorpheApp/morphe-patches-template
+          ref: 2ec9a267f653095ecc41b9058766f904ad86c51e
+          path: template
           persist-credentials: false
-          # The installed Flutter SDK matches the upstream .flutter submodule.
-          # Avoid downloading a second copy of Flutter.
-          submodules: false
 
-      - name: Apply navigation fix
-        working-directory: upstream
+      - name: Prepare patch bundle
+        shell: bash
         run: |
-          git apply --unidiff-zero --check ../patches/navigation-bar.patch
-          git apply --unidiff-zero ../patches/navigation-bar.patch
-          git diff --check
-          git diff --stat
+          rm -rf template/patches/src/main/kotlin/app/template
+          rm -rf template/extensions/extension
+          cp -a patches/src/main/kotlin/app template/patches/src/main/kotlin/
+          sed -i 's/morphe-patches-template/trash-vs-garbage/' template/settings.gradle.kts
+          sed -i 's/version = 1.0.0/version = 0.1.0/' template/gradle.properties
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path("template/patches/build.gradle.kts")
+          s = p.read_text()
+          for a, b in {
+              'app.template': 'app.trashvsgarbage',
+              'UserXYZ Patches': 'Trash Vs Garbage',
+              'Patches for apps I like': 'Small Android app fixes',
+              'git@github.com:UserXYZ/morphe-patches.git': 'https://github.com/dodoko-yuria/trash-vs-garbage',
+              'Awesome dev': 'dodoko-yuria',
+          }.items():
+              s = s.replace(a, b)
+          p.write_text(s)
+          PY
 
-      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3
+      - uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: '21'
 
-      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2
-        with:
-          flutter-version: '3.50.1'
-          channel: stable
-          cache: true
-          pub-cache: true
-
-      - name: Restore dependency and build caches
-        if: env.VALIDATE_ONLY != 'true'
-        id: gradle-cache
-        uses: actions/cache/restore@v5
+      - uses: actions/cache@v5
         with:
           path: |
             ~/.gradle/caches
             ~/.gradle/wrapper/dists
-          key: gradle-navfix-v2-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('upstream/android/**/*.gradle.kts', 'upstream/android/gradle.properties', 'upstream/android/gradle/wrapper/gradle-wrapper.properties', 'upstream/pubspec.lock') }}-${{ github.run_id }}-${{ github.run_attempt }}
-          restore-keys: |
-            gradle-navfix-v2-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('upstream/android/**/*.gradle.kts', 'upstream/android/gradle.properties', 'upstream/android/gradle/wrapper/gradle-wrapper.properties', 'upstream/pubspec.lock') }}-
+          key: morphe-gradle-${{ runner.os }}-${{ hashFiles('template/gradle/libs.versions.toml', 'template/gradle/wrapper/gradle-wrapper.properties', 'template/settings.gradle.kts') }}
+          restore-keys: morphe-gradle-${{ runner.os }}-
 
-      - name: Resolve dependencies
-        working-directory: upstream
+      - name: Compile Android patch bundle
+        working-directory: template
+        env:
+          GITHUB_TOKEN: ${{ secrets.MORPHE_PACKAGES_TOKEN || github.token }}
         run: |
-          flutter --version
-          flutter pub get
+          chmod +x gradlew
+          ./gradlew :patches:buildAndroid --no-daemon --stacktrace
 
-      - name: Check modified Dart code
-        working-directory: upstream
-        run: flutter analyze --no-fatal-infos --no-fatal-warnings lib/main.dart
-
-      - name: Locate Android SDK components
-        if: env.VALIDATE_ONLY != 'true'
-        id: sdk
+      - name: Collect patch bundle
         shell: bash
         run: |
-          sdk_root="${ANDROID_HOME:-${ANDROID_SDK_ROOT:?Android SDK missing}}"
-          echo "root=$sdk_root" >> "$GITHUB_OUTPUT"
-          if [[ -f "$sdk_root/platforms/android-37.0/source.properties" && -f "$sdk_root/ndk/28.2.13676358/source.properties" ]]; then
-            echo "missing=false" >> "$GITHUB_OUTPUT"
-          else
-            echo "missing=true" >> "$GITHUB_OUTPUT"
-          fi
-          df -h .
-          free -h
-          nproc
+          mkdir -p dist
+          mapfile -t bundles < <(find template/patches/build/libs -maxdepth 1 -name '*.mpp' -type f)
+          test "${#bundles[@]}" -eq 1
+          cp "${bundles[0]}" dist/trash-vs-garbage-0.1.0.mpp
 
-      - name: Restore missing Android SDK and NDK components
-        if: env.VALIDATE_ONLY != 'true' && steps.sdk.outputs.missing == 'true'
-        id: sdk-cache
-        uses: actions/cache/restore@v5
+      - name: Upload Morphe patch bundle
+        uses: actions/upload-artifact@v4
         with:
-          path: |
-            ${{ steps.sdk.outputs.root }}/platforms/android-37.0
-            ${{ steps.sdk.outputs.root }}/ndk/28.2.13676358
-          key: android-sdk-navfix-v1-${{ runner.os }}-${{ runner.arch }}-37.0-ndk28.2.13676358
-
-      - name: Configure CI Gradle build
-        if: env.VALIDATE_ONLY != 'true'
-        working-directory: upstream
-        shell: bash
-        run: |
-          # Gradle binary distribution contains everything needed to compile.
-          sed -i 's/-all\.zip/-bin.zip/' android/gradle/wrapper/gradle-wrapper.properties
-          # Limit concurrency on small hosted runners; leave upstream Kotlin
-          # compatibility flags and JVM options untouched.
-          workers="$(nproc)"
-          if (( workers > 4 )); then workers=4; fi
-          printf '\norg.gradle.caching=true\norg.gradle.parallel=true\norg.gradle.workers.max=%s\n' "$workers" >> android/gradle.properties
-          git diff --check
-
-      - name: Save corresponding application source
-        if: env.VALIDATE_ONLY != 'true'
-        run: |
-          # Include the upstream application sources and our modifications.
-          # The external Flutter SDK is identified by the upstream submodule SHA
-          # and the pinned version in this workflow.
-          tar --exclude=.git --exclude=.dart_tool --exclude=.flutter-plugins-dependencies --exclude=build -czf patched-source.tar.gz -C upstream .
-
-      - name: Upload source
-        if: env.VALIDATE_ONLY != 'true'
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
-        with:
-          name: Obtainium-v1.7.5-navfix-source
-          path: patched-source.tar.gz
+          name: trash-vs-garbage-0.1.0-mpp
+          path: dist/*.mpp
           if-no-files-found: error
-          compression-level: 0
 
-      - name: Build ARM64 test APK
-        if: env.VALIDATE_ONLY != 'true'
-        working-directory: upstream
+      - name: Smoke test on official Obtainium v1.7.5
+        if: github.event_name == 'push' || inputs.smoke_test
         shell: bash
         run: |
-          # Verbose output keeps the actual Gradle progress visible in Actions.
-          flutter build apk --debug --flavor normal --target-platform android-arm64 --no-pub --verbose
-
-      - name: Upload installable test APK
-        if: env.VALIDATE_ONLY != 'true'
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
-        with:
-          name: Obtainium-v1.7.5-navfix-arm64-debug
-          path: upstream/build/app/outputs/flutter-apk/app-normal-debug.apk
-          if-no-files-found: error
-          compression-level: 0
-
-      - name: Stop Gradle before saving caches
-        if: always() && !cancelled() && env.VALIDATE_ONLY != 'true' && steps.gradle-cache.outcome == 'success'
-        working-directory: upstream/android
-        shell: bash
-        run: |
-          # Avoid downloading Gradle solely for cleanup if no build started.
-          if find "$HOME/.gradle/wrapper/dists" -name gradle -type f -print -quit 2>/dev/null | grep -q .; then
-            ./gradlew --stop || true
+          mkdir -p smoke
+          curl --fail --location --retry 3 -o smoke/morphe.jar https://github.com/MorpheApp/morphe-desktop/releases/download/v2.5.0/morphe-desktop-2.5.0-all.jar
+          curl --fail --location --retry 3 -o smoke/original.apk https://github.com/ImranR98/Obtainium/releases/download/v1.7.5/app-arm64-v8a-release.apk
+          java -jar smoke/morphe.jar patch --patches dist/trash-vs-garbage-0.1.0.mpp --out smoke/patched.apk smoke/original.apk 2>&1 | tee smoke/patch.log
+          test -s smoke/patched.apk
+          if grep -Ei 'Fix white navigation bar.*(failed|skipped)|failed to apply|PatchException' smoke/patch.log; then
+            exit 1
           fi
+          unzip -tq smoke/patched.apk
 
-      - name: Save Gradle cache even if build fails
-        if: always() && !cancelled() && env.VALIDATE_ONLY != 'true' && steps.gradle-cache.outcome == 'success'
-        uses: actions/cache/save@v5
-        continue-on-error: true
+      - name: Upload smoke test log
+        if: always() && (github.event_name == 'push' || inputs.smoke_test)
+        uses: actions/upload-artifact@v4
         with:
-          path: |
-            ~/.gradle/caches
-            ~/.gradle/wrapper/dists
-          key: ${{ steps.gradle-cache.outputs.cache-primary-key }}
-
-      - name: Save newly installed Android SDK and NDK
-        if: always() && !cancelled() && env.VALIDATE_ONLY != 'true' && steps.sdk-cache.outcome == 'success' && steps.sdk-cache.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v5
-        continue-on-error: true
-        with:
-          path: |
-            ${{ steps.sdk.outputs.root }}/platforms/android-37.0
-            ${{ steps.sdk.outputs.root }}/ndk/28.2.13676358
-          key: ${{ steps.sdk-cache.outputs.cache-primary-key }}
+          name: obtainium-patch-test-log
+          path: smoke/patch.log
+          if-no-files-found: ignore
