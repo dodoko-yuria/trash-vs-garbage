@@ -1,0 +1,69 @@
+diff --git a/lib/main.dart b/lib/main.dart
+--- a/lib/main.dart
++++ b/lib/main.dart
+@@ -61,4 +61,5 @@
+-const localeDir = 'assets/translations';
+-bool isFdroidBuild = false;
+-
+-const String _unexpectedErrorText = 'An unexpected error occurred.';
++const localeDir = 'assets/translations';
++bool isFdroidBuild = false;
++bool _edgeToEdgeEnabled = false;
++
++const String _unexpectedErrorText = 'An unexpected error occurred.';
+@@ -156,10 +157,13 @@
+-  if ((await DeviceInfoPlugin().androidInfo).version.sdkInt >= 29) {
+-    SystemChrome.setSystemUIOverlayStyle(
+-      const SystemUiOverlayStyle(
+-        systemNavigationBarColor: Colors.transparent,
+-        statusBarColor: Colors.transparent,
+-        systemStatusBarContrastEnforced: false,
+-      ),
+-    );
+-    unawaited(SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge));
+-  }
++  _edgeToEdgeEnabled =
++      (await DeviceInfoPlugin().androidInfo).version.sdkInt >= 29;
++  if (_edgeToEdgeEnabled) {
++    await SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
++    SystemChrome.setSystemUIOverlayStyle(
++      const SystemUiOverlayStyle(
++        systemNavigationBarColor: Colors.transparent,
++        systemNavigationBarContrastEnforced: false,
++        statusBarColor: Colors.transparent,
++        systemStatusBarContrastEnforced: false,
++      ),
++    );
++  }
+@@ -427,6 +431,25 @@
+-            return isTV
+-                ? FocusTraversalGroup(
+-                    policy: WidgetOrderTraversalPolicy(),
+-                    child: content,
+-                  )
+-                : content;
++            if (isTV) {
++              return FocusTraversalGroup(
++                policy: WidgetOrderTraversalPolicy(),
++                child: content,
++              );
++            }
++            if (!_edgeToEdgeEnabled) return content;
++
++            // Keep the three-button bar free of Android's contrast scrim.
++            // Use the effective app theme, not the device's theme setting.
++            final theme = Theme.of(context);
++            return AnnotatedRegion<SystemUiOverlayStyle>(
++              value: SystemUiOverlayStyle(
++                systemNavigationBarColor: Colors.transparent,
++                systemNavigationBarContrastEnforced: false,
++                systemNavigationBarIconBrightness:
++                    theme.brightness == Brightness.dark
++                    ? Brightness.light
++                    : Brightness.dark,
++              ),
++              child: ColoredBox(
++                color: theme.scaffoldBackgroundColor,
++                child: content,
++              ),
++            );
