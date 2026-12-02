@@ -51,3 +51,10 @@ No Android launch or full Morphe compile has been verified at authoring time.
 License: GPL-3.0 (repository LICENSE).
 Native extraction approach and gatekeeper research adapted from
 https://codeberg.org/kveld9/kveld-morphe-patches (kveld9, GPL-3.0).
+
+## Update: telemetry and interface cleanup
+
+- **Disable telemetry preferences** disables P3A, daily usage ping, WDP and crash consent/uploads; writes actual profile/local-state values, blocks re-enabling through the audited Java setters and hides seven settings keys. Kveld **Block Telemetry remains recommended** for its separate native endpoint, variations and referrer blocking. No claim is made about every possible native request or local diagnostic collection; network-level verification is still required. The two Java crash guards are intentionally identical to Kveld's.
+- **Hide tab search** intercepts the Hub search-box and search-button visibility properties before show animations. Does not remove normal web search, page find or the tab list.
+- **Hide settings search** suppresses the settings search menu and hides the compact/expanded search controls, keeping the settings coordinator intact.
+- Origin, Sync, built-in autofill and telemetry preference rows are now hidden during Preference construction; the visibility setter also rejects attempts to show matching keys. The previous late fragment-return hiding is removed. Runtime testing is needed to confirm elimination of the initial flash.
