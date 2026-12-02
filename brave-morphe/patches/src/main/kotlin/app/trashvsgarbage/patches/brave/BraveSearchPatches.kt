@@ -36,6 +36,7 @@ private const val MARGINS = "Landroid/view/ViewGroup\$MarginLayoutParams;"
  * only the search reservation and the audited standalone spacer. */
 private fun compactTabOverview() {
     suppressPinnedSearchGap()
+    suppressTabGridSearchPadding()
     val constructor = method(HUB_TOOLBAR, "<init>", "V",
         listOf("Landroid/content/Context;", "Landroid/util/AttributeSet;"))
     val code = checkNotNull(constructor.implementation).instructions
@@ -326,7 +327,7 @@ val hideSettingsActions = patch(
         val parent = "Lorg/chromium/chrome/browser/settings/SettingsActivity;"
         val menu = "Landroid/view/Menu;"
         val inflater = "Landroid/view/MenuInflater;"
-        val ids = listOf("0x7f0103dd", "0x7f0107d9", "0x7f0107d7")
+        val ids = listOf("0x7f0103dd", "0x7f0107d9", "0x7f0107d7", "0x7f0109bf")
         val code = ids.joinToString("\n") { id ->
             "const v0, $id\ninvoke-interface {p1, v0}, $menu->removeItem(I)V"
         }
@@ -384,7 +385,8 @@ val hideSettingsActions = patch(
             })
             m.replaceInvoke(sites.single(), reference)
         }
-        println("[Hide settings close and help buttons] Post-super and fragment menu filters installed")
+        hideDynamicPrivacyHelp(privacy)
+        println("[Hide settings close and help buttons] Post-super, fragment and dynamic privacy menu filters installed")
     }
 }
 
@@ -405,4 +407,71 @@ private fun suppressPinnedSearchGap() {
     }) { "Tab search gap producer changed" }
     // p1 controls whether the search gap is reserved; p2 remains intact.
     producer.addInstructions(0, "const/4 p1, 0x0")
+}
+
+
+/** TabListContainerViewBinder independently reserves 56dp (0x7f0804af)
+ * in the grid top padding branch. This is separate from the 40dp toolbar
+ * height and 24dp Space. Do not edit the shared resource or all padding. */
+private fun suppressTabGridSearchPadding() {
+    val binder = method("Ldvj;", "d", "V",
+        listOf("Ljava/lang/Object;", "Ljava/lang/Object;", "Ljava/lang/Object;"))
+    val impl = checkNotNull(binder.implementation)
+    check(impl.registerCount == 15)
+    val insns = impl.instructions
+    val sites = binder.invokes("Landroid/content/res/Resources;",
+        "getDimensionPixelSize", "I", listOf("I")).filter { i ->
+        i > 0 && i + 1 < insns.size &&
+            (insns[i - 1] as? NarrowLiteralInstruction)?.narrowLiteral == 0x7f0804af &&
+            (insns[i] as FiveRegisterInstruction).registerCount == 2 &&
+            (insns[i - 1] as? OneRegisterInstruction)?.registerA ==
+                (insns[i] as FiveRegisterInstruction).registerD &&
+            insns[i + 1].opcode == Opcode.MOVE_RESULT &&
+            (insns[i + 1] as OneRegisterInstruction).registerA == 4
+    }
+    check(sites.size == 1) { "Grid search padding fingerprint changed" }
+    val i = sites.single()
+    // Replace both instructions; no dangling move-result, no change to
+    // other layout properties or the actual top/bottom toolbar geometry.
+    impl.replaceInstruction(i, com.android.tools.smali.dexlib2.builder.instruction.BuilderInstruction10x(Opcode.NOP))
+    impl.replaceInstruction(i + 1, com.android.tools.smali.dexlib2.builder.instruction.BuilderInstruction11n(Opcode.CONST_4, 4, 0))
+}
+
+/** PrivacySettings.W3 dynamically adds 0x7f0109bf after inflating its menu.
+ * Keep the original MenuItem for the subsequent setIcon call, but make it
+ * invisible before returning to the fragment. */
+private fun hideDynamicPrivacyHelp(target: MutableMethod) {
+    val owner = target.definingClass
+    val menu = "Landroid/view/Menu;"
+    val item = "Landroid/view/MenuItem;"
+    val args = listOf("I", "I", "I", "I")
+    val sites = target.invokes(menu, "add", item, args)
+    check(sites.size == 1 && checkNotNull(target.implementation).instructions.any {
+        (it as? NarrowLiteralInstruction)?.narrowLiteral == 0x7f0109bf
+    }) { "Privacy help menu fingerprint changed" }
+    val clazz = mutableClassDefBy(owner)
+    val name = "tvgAddPrivacyMenuItem"
+    val allArgs = listOf(menu) + args
+    check(clazz.methods.none { it.name == name })
+    val helper = MutableMethod(ImmutableMethod(
+        owner, name, allArgs.map { ImmutableMethodParameter(it, emptySet(), null) },
+        item, 0x000a, emptySet(), emptySet(),
+        ImmutableMethodImplementation(7, listOf(
+            com.android.tools.smali.dexlib2.immutable.instruction.ImmutableInstruction11n(Opcode.CONST_4, 0, 0),
+            com.android.tools.smali.dexlib2.immutable.instruction.ImmutableInstruction11x(Opcode.RETURN_OBJECT, 0)
+        ), emptyList(), emptyList())
+    ))
+    helper.addInstructionsWithLabels(0, """
+        invoke-interface {p0, p1, p2, p3, p4}, $menu->add(IIII)$item
+        move-result-object v0
+        const v1, 0x7f0109bf
+        if-ne p2, v1, :done
+        if-eqz v0, :done
+        const/4 v1, 0x0
+        invoke-interface {v0, v1}, $item->setVisible(Z)$item
+        :done
+        return-object v0
+    """.trimIndent())
+    check(clazz.methods.add(helper))
+    target.replaceInvoke(sites.single(), ImmutableMethodReference(owner, name, allArgs, item))
 }
