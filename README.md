@@ -1,11 +1,15 @@
 # Trash Vs Garbage
 
-Unofficial Morphe patch collection for Android. One MPP supports both apps.
+Independent Android patch collection compatible with Morphe, derived from Kveld Patches and extended by Trash Vs Garbage. One unified MPP.
 
 | App | Target | Patches |
 | --- | --- | --- |
 | Brave Browser | 1.100.59 ARM64 | 16 configurable debloat, privacy and UI patches |
 | Obtainium | 1.7.5 (official APK) | Fix white navigation bar (experimental) |
+| Gboard Lite | 18.8.0.1022711984-lite_beta-arm64-v8a | Kveld patches |
+| TikTok | 47.9.3 | Kveld patches |
+| TikTok Lite | 47.6.51 | Kveld patches |
+| Universal | App-dependent | Optional Kveld patches |
 
 ## Download and use
 
@@ -40,9 +44,9 @@ Do not patch an already patched APK.
 
 [Build and release Morphe patches](https://github.com/dodoko-yuria/trash-vs-garbage/actions/workflows/brave-patches.yml)
 runs on changes to the unified project on main, or manually. It compiles
-one MPP, uploads it and performs the original Obtainium patch smoke test.
+one MPP from the pinned Kveld source and local patches, uploads it and performs the original Obtainium patch smoke test.
 Only then does it publish a normal, latest GitHub Release with a unique
-`v1.0.<run-number>` tag, MPP, SHA256SUMS and patches-bundle.json.
+`v1.0.<run-number>` tag, MPP, corresponding source archive, SHA256SUMS and patches-bundle.json.
 Existing tags and releases remain untouched. CI does not publish patched
 APKs or signing keys. No Flutter or Chromium build is involved.
 
@@ -55,7 +59,7 @@ the Morphe registry. Never commit credentials.
 GPL-3.0. Original Obtainium: https://github.com/ImranR98/Obtainium.
 Kveld: https://codeberg.org/kveld9/kveld-morphe-patches.
 Build scaffold: https://github.com/MorpheApp/morphe-patches-template.
-Independent project, not affiliated with Obtainium, Brave, Kveld or Morphe.
+Independent derivative project; not an official release of Obtainium, Brave, Kveld or Morphe. Upstream copyright and license notices are preserved.
 
 ## Brave patch groups
 
@@ -72,3 +76,9 @@ transitions have their own opt-in patch. Obtainium is unchanged.
 `Improve Speed Dial` is an optional appearance patch: full-width shortcut strip and smaller Add icon. Leave Kveld's Hide Top Sites option disabled to use shortcuts.
 
 `Full-width settings` is an optional UI patch that removes the outer horizontal margins of preference rows and category headings in the main and detail settings panes, with 16dp root content padding. Toolbar and settings transitions remain unchanged.
+
+## Integrated upstream (Kveld 2.12.1)
+
+The build uses `brave-morphe/kveld-upstream.lock.json` to fetch the exact audited Kveld commit, never a floating branch. The staging script copies its Kotlin patches and Android extension into a separate Gradle project alongside TVG code. The resulting single MPP does not require the separate Kveld bundle. Upstream Brave Origin is intentionally excluded; our Hide Brave Origins remains authoritative. The existing Brave compatibility and native extraction dependency are shared. Newly imported Brave patches are opt-in; Gboard/TikTok and universal defaults are retained. Do not enable all universal patches indiscriminately, especially network, native, signature or permission modifications. The source archive includes the staged project, Kveld GPLv3 license, NOTICE and modification record. The original Kveld catalog is a reference, not a generated TVG catalog. Compatibility beyond the listed upstream targets and combined runtime behavior are unverified.
+
+To build locally: `python3 brave-morphe/scripts/prepare-kveld.py --output .combined/brave-morphe`, then `gradle -p .combined/brave-morphe :patches:buildAndroid -Pversion=1.0.0-local`. The script can use the exact audited ZIP offline with `--archive /path/to/kveld-morphe-patches-main.zip`. Build in a fresh output directory each time.

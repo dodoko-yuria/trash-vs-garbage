@@ -1,0 +1,10 @@
+{
+  "version": "2.12.1",
+  "commit": "568c5cadc01b9f5fb93f9680281b60f672649425",
+  "archive_sha256": "a895f0e3f349b27c8f1d798f20bc823d835bb35fe6e73315136b9345710468df",
+  "remotes": [
+    "https://codeberg.org/kveld9/kveld-morphe-patches.git",
+    "https://git.kvkdns.org/kveld9/kveld-morphe-patches.git"
+  ],
+  "catalog_patches": 113
+}

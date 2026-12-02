@@ -1,6 +1,6 @@
 # Trash Vs Garbage — Brave
 
-Experimental companion bundle for Kveld Morphe Patches; Brave 1.100.59
+Local Brave additions integrated with Kveld Patches; Brave 1.100.59
 (com.brave.browser), audited BraveMonoarm64.apk. Patcher 2.7.0 / Gradle plugin
 2.1.2. Project is isolated in brave-morphe/ on branch main.
 
@@ -24,15 +24,9 @@ Experimental companion bundle for Kveld Morphe Patches; Brave 1.100.59
 A hidden shared native extraction dependency follows Kveld's approach
 (android:extractNativeLibs=true). No native bytes are modified by this bundle.
 
-## Kveld compatibility
+## Kveld integration
 
-Disable Kveld **Brave Origin** (including its subscription spoofing and five
-gatekeeper hooks). Enable **Block Telemetry** for P3A, stats and WDP; those
-are owned by Kveld, not duplicated here. For the first test use this bundle
-with only those necessary Kveld patches, then add other patches one by one.
-Disable native slimming for the first test. Other Kveld patches are not
-yet runtime-verified in combination. If the Manager cannot select both
-bundles together, test separately first; do not patch an already patched APK.
+The unified build includes Kveld 2.12.1. Upstream Brave Origin is excluded; our Hide Brave Origins remains authoritative. New Kveld Brave patches are opt-in. Block Telemetry covers upstream native endpoints; the local Disable Telemetry controls local preferences and Firebase. Avoid unnecessary duplicate crash-upload hooks. Keep Hide Top Sites disabled when using Improve Speed Dial. Combined runtime behavior is not yet verified; test optional native slimming separately. Do not load the standalone Kveld source alongside this MPP.
 
 ## Build and installation
 
@@ -187,3 +181,7 @@ Android rejected am4.g at 0x20 because its RecyclerView parameter v3 is overwrit
 ## 034 — Conservative patch cleanup
 
 Removed injected TVG_Settings / TVG_SpeedDial debug logging and redundant patch-time success prints. Boolean preference write and visibility guards now skip key comparisons when the supplied value is already false. Sync profile initialization uses a single helper, retaining the previous execution order, managed-pref and off-the-record checks. Descriptor validation remains mandatory; string scans run only for fingerprints that require strings. Removed the unused COMMAND constant. No animation behavior, row geometry, Speed Dial behavior, native libraries, compatibility targets or selectable patch defaults changed. Original app/system logging is not suppressed. Device regression testing remains required.
+
+## 035 — Kveld integration
+
+The unified MPP is built from a pinned Kveld 2.12.1 source snapshot, local patches and the upstream extension. See the root README and lock file for source provenance, build instructions and intentional compatibility changes. The upstream GPL license and notices accompany the release source archive.
