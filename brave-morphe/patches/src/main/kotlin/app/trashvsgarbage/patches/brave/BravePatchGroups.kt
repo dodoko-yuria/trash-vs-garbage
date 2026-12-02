@@ -111,7 +111,7 @@ val darkenWebsites = patch(
 @Suppress("unused")
 val settingsTransition = patch(
     name = "Disable settings transition",
-    description = "Disables settings fragment and fade animations, commits headers before reveal, and uses a 1ms pane transition with stock callbacks.",
+    description = "Disables settings fragment and fade animations, commits headers before reveal, and finishes programmatic settings pane movement before draw.",
     default = false
 ) {
     compatibleWith(braveCompatibility)

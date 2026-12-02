@@ -60,7 +60,8 @@ internal val disableSettingsTransitions = patch {
         }
         synchronizeSettingsHeaderTransaction()
         disableSettingsPaneMotion()
-        println("[Settings transitions] Header commit-first and fade disabled; stock layout and settle callbacks retained")
+        finishSettingsNavigationBeforeDraw()
+        println("[Settings transitions] Header commit-first, local fade disabled, programmatic pane settle completed before draw")
     }
 }
 
@@ -362,6 +363,127 @@ private fun synchronizeSettingsHeaderTransaction() {
         ImmutableMethodReference(owner, name, args, "V")
     ))
 }
+
+
+/** Complete only programmatic settings navigation after c()/n() have
+ * restored child visibility and written the requested D state. Do not
+ * call computeScroll or flush transactions from onLayout. The stock
+ * ViewDragHelper applies the final position and dispatches its normal
+ * position and idle callbacks; the existing invalidate remains queued.
+ * Gesture release and non-settings panes retain their previous path. */
+private fun finishSettingsNavigationBeforeDraw() {
+    val pane = "Luwh;"
+    val drag = "Lltl;"
+    val controller = "Lkwh;"
+    val view = "Landroid/view/View;"
+    val scroller = "Landroid/widget/OverScroller;"
+    val paneClass = mutableClassDefBy(pane)
+    val dragClass = mutableClassDefBy(drag)
+    val controllerClass = mutableClassDefBy(controller)
+    fun hasPublicField(fields: Iterable<com.android.tools.smali.dexlib2.iface.Field>,
+        name: String, type: String) = fields.any {
+        it.name == name && it.type == type && (it.accessFlags and 1) != 0
+    }
+    check(mapOf("u" to "Z", "E" to "Z", "D" to "Z", "z" to controller).all { (n, t) ->
+        hasPublicField(paneClass.fields, n, t)
+    } && hasPublicField(controllerClass.fields, "f", drag) &&
+        mapOf("a" to "B", "t" to view, "r" to scroller).all { (n, t) ->
+            hasPublicField(dragClass.fields, n, t)
+        }) { "Settings pane completion fields changed" }
+    val advance = method(drag, "h", "Z", emptyList())
+    val idle = method(drag, "r", "V", listOf("I"))
+    check((advance.accessFlags and 1) != 0 && (idle.accessFlags and 1) != 0 &&
+        advance.invokes(scroller, "computeScrollOffset", "Z", emptyList()).size == 1 &&
+        advance.invokes(scroller, "getCurrX", "I", emptyList()).size == 1 &&
+        advance.invokes(view, "offsetLeftAndRight", "V", listOf("I")).size == 1 &&
+        advance.invokes(view, "offsetTopAndBottom", "V", listOf("I")).size == 1 &&
+        advance.invokes(view, "post", "Z", listOf("Ljava/lang/Runnable;")).size == 1 &&
+        idle.invokes(view, "removeCallbacks", "Z", listOf("Ljava/lang/Runnable;")).size == 1 &&
+        idle.invokes("Ljtl;", "j", "V", listOf("I")).size == 1) {
+        "ViewDragHelper completion path changed"
+    }
+
+    val name = "tvgFinishSettingsNavigation"
+    val args = listOf(pane)
+    check(paneClass.methods.none { it.name == name })
+    val helper = MutableMethod(ImmutableMethod(
+        pane, name, args.map { ImmutableMethodParameter(it, emptySet(), null) },
+        "V", 0x000a, emptySet(), emptySet(),
+        ImmutableMethodImplementation(6, listOf(
+            com.android.tools.smali.dexlib2.immutable.instruction.ImmutableInstruction10x(Opcode.RETURN_VOID)
+        ), emptyList(), emptyList())
+    ))
+    helper.addInstructionsWithLabels(0, """
+        iget-boolean v0, p0, $pane->u:Z
+        if-eqz v0, :done
+        iget-boolean v0, p0, $pane->E:Z
+        if-nez v0, :done
+        invoke-virtual {p0}, $view->isInLayout()Z
+        move-result v0
+        if-nez v0, :done
+        const v0, 0x7f010c71
+        invoke-virtual {p0, v0}, $view->findViewById(I)$view
+        move-result-object v0
+        if-eqz v0, :done
+        iget-object v0, p0, $pane->z:$controller
+        if-eqz v0, :done
+        iget-object v0, v0, $controller->f:$drag
+        if-eqz v0, :done
+        iget-byte v1, v0, $drag->a:B
+        const/4 v2, 0x2
+        if-ne v1, v2, :done
+        iget-object v3, v0, $drag->t:$view
+        if-eqz v3, :done
+        iget-object v4, v0, $drag->r:$scroller
+        if-eqz v4, :done
+
+        invoke-virtual {v4}, $scroller->abortAnimation()V
+        invoke-virtual {v0}, $drag->h()Z
+        move-result v1
+
+        # Do not terminate a new settle started by a position callback.
+        iget-byte v1, v0, $drag->a:B
+        if-ne v1, v2, :done
+        iget-object v1, v0, $drag->t:$view
+        if-ne v1, v3, :done
+        invoke-virtual {v4}, $scroller->isFinished()Z
+        move-result v1
+        if-eqz v1, :done
+        const/4 v1, 0x0
+        invoke-virtual {v0, v1}, $drag->r(I)V
+        const-string v0, "TVG_Settings"
+        const-string v1, "Programmatic pane settled before draw"
+        invoke-static {v0, v1}, Landroid/util/Log;->d(Ljava/lang/String;Ljava/lang/String;)I
+        :done
+        return-void
+    """.trimIndent())
+    check(paneClass.methods.add(helper))
+
+    listOf("n" to "V", "c" to "Z").forEach { (methodName, returnType) ->
+        val navigation = method(pane, methodName, returnType, emptyList())
+        val impl = checkNotNull(navigation.implementation)
+        val insns = impl.instructions
+        val slide = navigation.invokes(pane, "s", "Z", listOf("F"))
+        val writes = insns.mapIndexedNotNull { i, op ->
+            val field = (op as? ReferenceInstruction)?.reference as? FieldReference
+            val regs = op as? TwoRegisterInstruction
+            i.takeIf { op.opcode == Opcode.IPUT_BOOLEAN &&
+                field?.definingClass == pane && field.name == "D" && field.type == "Z" &&
+                regs?.registerB == 2 }
+        }
+        check(impl.registerCount == 3 && (navigation.accessFlags and 8) == 0 &&
+            slide.size == 1 && writes.size == 2 &&
+            writes.first() < slide.single() && slide.single() < writes.last() &&
+            (insns[slide.single()] as FiveRegisterInstruction).registerC == 2) {
+            "Settings open/close state assignment changed: " + methodName
+        }
+        // Only the successful path writes D after s(). Keep return registers
+        // intact and do not touch the early non-slideable/first-layout path.
+        navigation.addInstructions(writes.last() + 1,
+            "invoke-static {p0}, $pane->$name($pane)V")
+    }
+}
+
 
 /** jp2.f creates the Shred site data menu row with the claw drawable.
  * Only replace its icon literal, retaining the action ID, title, tint,
