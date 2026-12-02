@@ -210,7 +210,7 @@ private fun disableSettingsPaneMotion() {
     """.trimIndent())
     check(clazz.methods.add(helper))
     target.addInstructions(i, """
-        invoke-static {v11, v5}, $owner->$name($ownerI)I
+        invoke-static {v11, v5}, $owner->$name(${owner}I)I
         move-result v5
     """.trimIndent())
 }
