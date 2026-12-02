@@ -1,4 +1,4 @@
-rootProject.name = "trash-vs-garbage-brave"
+rootProject.name = "trash-vs-garbage"
 pluginManagement {
     repositories {
         gradlePluginPortal()

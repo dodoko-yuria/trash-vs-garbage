@@ -36,10 +36,9 @@ bundles together, test separately first; do not patch an already patched APK.
 
 ## Build and installation
 
-The main-branch Build Brave patches workflow builds the MPP and uploads
-it as an artifact; a successful build publishes a uniquely numbered Brave
-prerelease, without overwriting existing tags. The first run may be
-numbered differently from dev.1. Configure MORPHE_PACKAGES_TOKEN if Gradle
+The main-branch Build and release Morphe patches workflow builds a unified
+MPP for Brave and Obtainium. A successful build and Obtainium smoke test
+publish a normal, latest GitHub Release without overwriting existing tags. Configure MORPHE_PACKAGES_TOKEN if Gradle
 cannot access GitHub Packages using the default token.
 
 Back up browser data, including passwords, before installing a differently
@@ -95,3 +94,13 @@ on-device; policy-driven sync shutdown can affect synced/account data. Back
 up bookmarks and leave an existing sync chain before testing if necessary.
 No native library changes, no explicit data deletion and no unrelated UI
 changes in this hotfix. Runtime verification is pending.
+
+## Current validation
+
+The user confirmed the bookmark/recent-tabs crash is fixed. The supplied
+sync-internals screenshot shows Transport State Disabled, no sign-in,
+no attempted server connection and no successful sync session. This does
+not independently prove the managed-policy preference took effect on an
+already joined sync chain. Remaining tab/settings spacing and intermittent
+help-action visibility remain open. No UI patch logic was changed when
+combining the previously existing Obtainium patch into this bundle.

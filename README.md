@@ -1,30 +1,58 @@
 # Trash Vs Garbage
 
-Unofficial collection of Android app fixes compatible with Morphe Patcher.
+Unofficial Morphe patch collection for Android. One MPP supports both apps.
 
-## Patches
-
-| App | Target | Patch |
+| App | Target | Patches |
 | --- | --- | --- |
+| Brave Browser | 1.100.59 ARM64 | 13 debloat, privacy, autofill and UI patches |
 | Obtainium | 1.7.5 (official APK) | Fix white navigation bar (experimental) |
 
-The Obtainium patch targets [issue #2981](https://github.com/ImranR98/Obtainium/issues/2981). It changes the Android-side Flutter platform-channel decoder so the system navigation bar contrast setting is always false, including when Dart omits that value. It preserves the other overlay settings. It does not modify native Flutter libraries or rebuild Obtainium.
+## Download and use
 
-## Build and use
+1. Download the newest `patches-<version>.mpp` from [Releases](https://github.com/dodoko-yuria/trash-vs-garbage/releases/latest).
+2. Import it into Morphe Manager as a local patch source, or use Morphe Desktop.
+3. Patch an original APK for the supported application. For Brave, see [Brave patch documentation](brave-morphe/README.md).
+4. Sign and install with your own existing Morphe signing key. Back up browser data or export Obtainium settings before uninstalling any differently signed installation.
 
-1. Open [Actions](https://github.com/dodoko-yuria/trash-vs-garbage/actions), select **Build Morphe patches**, and run the workflow.
-2. Download the `trash-vs-garbage-0.1.0-mpp` artifact and extract the .mpp file.
-3. Import the local patch bundle into a compatible version of Morphe Manager, or use Morphe Desktop with the original [Obtainium 1.7.5 ARM64 APK](https://github.com/ImranR98/Obtainium/releases/download/v1.7.5/app-arm64-v8a-release.apk).
-4. Select **Fix white navigation bar**, patch and sign the APK.
+The unified bundle uses the name **Trash Vs Garbage**. Existing local sources
+named **Trash Vs Garbage — Brave** or the older standalone Obtainium source
+may be listed separately; disable or remove the superseded source after
+importing the combined bundle to avoid duplicate patches.
 
-The patch is experimental until verified on a real HyperOS device. The patched APK keeps the original package name, but signing changes. Export Obtainium's settings and apps before removing an official installation if signatures conflict. Do not remove your existing installation until you have a backup.
+The repository is private; access to Releases requires an authorized GitHub
+account. A public remote Morphe source is not assumed to be available.
+Obtainium is an app targeted by this patch set, not an installer for MPP files.
 
-CI builds only the patch bundle, then optionally tests patching the official APK using Morphe Desktop. No Flutter or NDK build is involved. If GitHub Packages rejects the workflow token, configure a repository Actions secret named `MORPHE_PACKAGES_TOKEN` with a read:packages token for the public Morphe registry. No token should be committed to the repository.
+## Obtainium patch
 
-The previous Flutter source patch remains in history as a reference; it is not used by the current workflow.
+[Fix white navigation bar](brave-morphe/patches/src/main/kotlin/app/trashvsgarbage/patches/obtainium/NavigationBarPatch.kt)
+targets [issue #2981](https://github.com/ImranR98/Obtainium/issues/2981).
+The original working patch source is carried over unchanged. It changes the
+Android-side Flutter platform-channel decoder so the system navigation bar
+contrast setting is always false, including when Dart omits that value.
+It preserves the other overlay settings. It does not modify native Flutter
+libraries or rebuild Obtainium.
+
+Use the original [Obtainium 1.7.5 ARM64 APK](https://github.com/ImranR98/Obtainium/releases/download/v1.7.5/app-arm64-v8a-release.apk).
+Do not patch an already patched APK.
+
+## Build and release
+
+[Build and release Morphe patches](https://github.com/dodoko-yuria/trash-vs-garbage/actions/workflows/brave-patches.yml)
+runs on changes to the unified project on main, or manually. It compiles
+one MPP, uploads it and performs the original Obtainium patch smoke test.
+Only then does it publish a normal, latest GitHub Release with a unique
+`v1.0.<run-number>` tag, MPP, SHA256SUMS and patches-bundle.json.
+Existing tags and releases remain untouched. CI does not publish patched
+APKs or signing keys. No Flutter or Chromium build is involved.
+
+If GitHub Packages rejects the workflow token, configure a repository
+Actions secret named MORPHE_PACKAGES_TOKEN with read:packages access to
+the Morphe registry. Never commit credentials.
 
 ## License and credits
 
-Original Obtainium: https://github.com/ImranR98/Obtainium (GPL-3.0).
-Build scaffold: https://github.com/MorpheApp/morphe-patches-template, pinned to commit `2ec9a267f653095ecc41b9058766f904ad86c51e`. Original license and notices remain in the scaffold.
-Trash Vs Garbage is an independent project, licensed under GPL-3.0; it is not affiliated with Obtainium or Morphe.
+GPL-3.0. Original Obtainium: https://github.com/ImranR98/Obtainium.
+Kveld: https://codeberg.org/kveld9/kveld-morphe-patches.
+Build scaffold: https://github.com/MorpheApp/morphe-patches-template.
+Independent project, not affiliated with Obtainium, Brave, Kveld or Morphe.

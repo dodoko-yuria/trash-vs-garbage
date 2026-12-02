@@ -1,4 +1,4 @@
-name: Build Brave patches
+name: Build and release Morphe patches
 
 on:
   push:
@@ -13,19 +13,22 @@ permissions:
   packages: read
 
 concurrency:
-  group: brave-patches
+  group: trash-vs-garbage-release
   cancel-in-progress: false
 
 jobs:
   build:
     if: github.ref_name == 'main'
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 25
     env:
       GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       PACKAGE_TOKEN: ${{ secrets.MORPHE_PACKAGES_TOKEN }}
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -42,11 +45,12 @@ jobs:
             umask 077
             printf 'gpr.user=%s\ngpr.key=%s\n' "$GITHUB_ACTOR" "$PACKAGE_TOKEN" >> ~/.gradle/gradle.properties
           fi
-      - name: Build MPP
+
+      - name: Build unified MPP
         shell: bash
         run: |
           set -euo pipefail
-          version="1.0.0-dev.$GITHUB_RUN_NUMBER"
+          version="1.0.$GITHUB_RUN_NUMBER"
           echo "PATCH_VERSION=$version" >> "$GITHUB_ENV"
           gradle -p brave-morphe :patches:buildAndroid -Pversion="$version" --no-daemon
           mkdir -p dist
@@ -56,24 +60,85 @@ jobs:
             echo "Expected exactly one MPP" >&2
             exit 1
           fi
-          cp "${bundles[0]}" "dist/trash-vs-garbage-brave-$version.mpp"
+          cp "${bundles[0]}" "dist/patches-$version.mpp"
           (cd dist && sha256sum *.mpp > SHA256SUMS)
+          python3 - <<'PY'
+          import json, os
+          from datetime import datetime, timezone
+          from pathlib import Path
+          v = "1.0." + os.environ["GITHUB_RUN_NUMBER"]
+          base = os.environ["GITHUB_SERVER_URL"] + "/" + os.environ["GITHUB_REPOSITORY"]
+          meta = {
+              "version": v,
+              "created_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+              "description": "Trash Vs Garbage — Brave 1.100.59 ARM64 and Obtainium 1.7.5. See release notes for validation status.",
+              "download_url": f"{base}/releases/download/v{v}/patches-{v}.mpp",
+              "signature_download_url": "",
+          }
+          Path("dist/patches-bundle.json").write_text(json.dumps(meta, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+          PY
       - uses: actions/upload-artifact@v4
         with:
-          name: brave-patches
+          name: trash-vs-garbage-patches
           path: dist/
           if-no-files-found: error
-      - name: Publish branch prerelease
+
+      - name: Smoke test Obtainium 1.7.5
         shell: bash
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -euo pipefail
-          tag="brave-v$PATCH_VERSION"
-          if gh release view "$tag" >/dev/null 2>&1; then
-            echo "Release already exists; no tag or asset will be overwritten."
+          mkdir -p smoke
+          curl --fail --location --retry 3 -o smoke/morphe.jar \
+            https://github.com/MorpheApp/morphe-desktop/releases/download/v2.5.0/morphe-desktop-2.5.0-all.jar
+          curl --fail --location --retry 3 -o smoke/original.apk \
+            https://github.com/ImranR98/Obtainium/releases/download/v1.7.5/app-arm64-v8a-release.apk
+          java -jar smoke/morphe.jar patch --patches "dist/patches-$PATCH_VERSION.mpp" \
+            --out smoke/patched.apk smoke/original.apk 2>&1 | tee smoke/patch.log
+          test -s smoke/patched.apk
+          if grep -Ei 'Fix white navigation bar.*(failed|skipped)|failed to apply|PatchException' smoke/patch.log; then
+            exit 1
+          fi
+          grep -F 'Fix white navigation bar' smoke/patch.log
+          unzip -tq smoke/patched.apk
+
+      - name: Upload Obtainium smoke test log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: obtainium-patch-test-log
+          path: smoke/patch.log
+          if-no-files-found: ignore
+
+      - name: Publish latest GitHub Release
+        shell: bash
+        run: |
+          set -euo pipefail
+          tag="v$PATCH_VERSION"
+          if gh release view "$tag" --json isDraft,assets > existing-release.json 2>/dev/null; then
+            python3 - <<'PY'
+          import json, os
+          from pathlib import Path
+          r = json.loads(Path("existing-release.json").read_text())
+          expected = {"patches-" + os.environ["PATCH_VERSION"] + ".mpp", "patches-bundle.json", "SHA256SUMS"}
+          if r["isDraft"] or not expected.issubset({a["name"] for a in r["assets"]}):
+              raise SystemExit("Existing release is incomplete; refusing to overwrite it.")
+          print("Release already published; no assets or tags overwritten.")
+          PY
             exit 0
           fi
+          cat > release-notes.md <<'NOTES'
+          ## Supported apps
+          - Brave Browser 1.100.59 (ARM64): debloat, external autofill, privacy and interface patches.
+          - Obtainium 1.7.5: Fix white navigation bar.
+
+          Import the single MPP into Morphe Manager. Select only the patches for the original app you are patching.
+          Disable Kveld Brave Origin; keep Kveld Block Telemetry for native endpoints.
+          The original four Brave patches are enabled by default; additional experimental patches remain opt-in.
+
+          ## Validation
+          The MPP was compiled and the Obtainium patch was applied in CI. This does not certify Android runtime behavior.
+          Brave's residual tab/settings spacing and help-button flicker are open issues.
+          No repackaged APKs or signing keys are distributed.
+          NOTES
           gh release create "$tag" dist/* --target "$GITHUB_SHA" \
-            --prerelease --latest=false --title "Brave patches $PATCH_VERSION" \
-            --notes "Experimental Brave 1.100.59 ARM64 patches. Disable Kveld Brave Origin; enable Kveld Block Telemetry. Test on a backed-up installation."
+            --title "Trash Vs Garbage $PATCH_VERSION" --latest --notes-file release-notes.md
