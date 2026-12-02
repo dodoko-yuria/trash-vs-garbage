@@ -110,9 +110,6 @@ val improveSpeedDial = patch(
             const/4 v2, -0x1
             iput v2, v1, $params->width:I
             invoke-virtual {p0, v1}, $view->setLayoutParams($params)V
-            const-string v0, "TVG_SpeedDial"
-            const-string v2, "Cleared outer horizontal margins"
-            invoke-static {v0, v2}, Landroid/util/Log;->d(Ljava/lang/String;Ljava/lang/String;)I
             :done
             return-void
         """.trimIndent())
@@ -161,7 +158,6 @@ val improveSpeedDial = patch(
         bindImpl.replaceInstruction(site, BuilderInstruction35c(
             Opcode.INVOKE_VIRTUAL, 5, 2, 11, 4, 11, 11, original.reference
         ))
-        println("[Improve Speed Dial] Top-sites adapter horizontal margin source removed")
 
         // The mediator publishes leading and trailing tile margins after
         // inflation. q5c.b applies the first child's start and last child's
@@ -186,7 +182,6 @@ val improveSpeedDial = patch(
         leading.forEach { (index, _) ->
             spacingImpl.replaceInstruction(index, BuilderInstruction11n(Opcode.CONST_4, 0, 0))
         }
-        println("[Improve Speed Dial] Outer margins and leading/trailing tile margins removed; inter-tile gaps preserved")
 
         val tile = "Lorg/chromium/chrome/browser/suggestions/tile/SuggestionsTileView;"
         val grid = "Lorg/chromium/chrome/browser/suggestions/tile/MostVisitedTilesLayout;"
@@ -218,6 +213,5 @@ val improveSpeedDial = patch(
             invoke-virtual {v0, v1}, $view->setScaleY(F)V
             return-object v5
         """.trimIndent())
-        println("[Improve Speed Dial] Outer margins cleared; Add icon scaled to 60%")
     }
 }

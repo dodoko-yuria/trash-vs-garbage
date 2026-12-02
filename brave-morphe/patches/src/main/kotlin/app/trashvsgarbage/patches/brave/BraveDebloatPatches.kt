@@ -14,7 +14,6 @@ internal val hideBraveOrigin = patch {
         )
         hideSettings(MAIN_SETTINGS, main, listOf("brave_origin"))
         launcher.addInstructions(0, "return-void")
-        println("[Hide Brave Origin] Settings and restart entry points patched")
     }
 }
 
@@ -41,7 +40,6 @@ internal val disableBraveServices = patch {
         methods.forEach { it.forceBoolean(true) }
         leoFlag.forceBoolean(false)
         leoProfile.forceBoolean(false)
-        println("[Disable Brave services] Five policy gates and two AIChat gates patched")
     }
 }
 
@@ -68,7 +66,6 @@ internal val externalAutofillOnly = patch {
         ))
         hidePreferenceKeys(listOf("autofill_and_passwords_gpm",
             "autofill_and_passwords_payments", "autofill_and_passwords_addresses"))
-        println("[External autofill only] Profile defaults and three settings entries patched")
     }
 }
 
@@ -88,12 +85,13 @@ val disableBraveSync = patch(
         // Chromium SyncPrefs::IsSyncClientDisabledByPolicy reads this boolean
         // directly, so the existing profile initialization helper can set it.
         // Leave the service object, JNI, observers and local models intact.
-        installProfileDefaults("tvgDisableSync", listOf("sync.managed" to true))
+        installProfileDefaults("tvgDisableSync", listOf(
+            "auto_open_synced_tab_groups" to false,
+            "sync.managed" to true
+        ))
         hideSettings(MAIN_SETTINGS, main, listOf("brave_sync_layout"))
         preventPrefEnable(listOf("auto_open_synced_tab_groups"))
-        installProfileDefaults("tvgDisableSyncedGroups", listOf("auto_open_synced_tab_groups" to false))
         hidePreferenceKeys(listOf("brave_sync_layout", "show_synced_tab_groups_switch",
             "auto_open_synced_tab_groups_switch"))
-        println("[Disable Brave Sync] Managed preference enabled; SyncService creation retained")
     }
 }

@@ -57,6 +57,7 @@ internal fun hidePreferenceKeys(keys: List<String>) {
     check(clazz.methods.add(helper))
     addAdapterVisibilityFilter(name)
     visibility.addInstructionsWithLabels(0, """
+        if-eqz p1, :original
         iget-object v0, p0, $PREF->G:Ljava/lang/String;
         invoke-static {v0}, $PREF->$name(Ljava/lang/String;)Z
         move-result v0
@@ -94,6 +95,7 @@ internal fun preventPrefEnable(keys: List<String>) {
         """.trimIndent()
     }
     setter.addInstructionsWithLabels(0, """
+        if-eqz p2, :original
         $tests
         goto :original
         :off

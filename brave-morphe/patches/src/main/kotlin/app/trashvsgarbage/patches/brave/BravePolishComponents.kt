@@ -60,7 +60,6 @@ internal val disableSettingsTransitions = patch {
         }
         synchronizeSettingsHeaderTransaction()
         disableSettingsPaneMotion()
-        println("[Settings transitions] Header commit-first and fade disabled; stock layout and settle callbacks retained")
     }
 }
 
@@ -91,7 +90,6 @@ internal val hideEducationTips = patch {
                 return v0
             """.trimIndent(), ExternalLabel("original", 0))
         }
-        println("[Education tips] IPH feature eligibility disabled")
     }
 }
 
@@ -150,7 +148,6 @@ internal val useTrashTabIcon = patch {
         check(clazz.methods.add(helper))
         target.replaceInvoke(sites.single(), ImmutableMethodReference(owner, name, args, view))
         replaceSiteDataMenuIcon()
-        println("[Replace Claw button] Stock delete drawable substituted in tab overview and browser menu")
     }
 }
 
@@ -316,34 +313,26 @@ private fun synchronizeSettingsHeaderTransaction() {
         if-eqz v0, :stock
         invoke-virtual {p0}, $tx->f()V
         iget-object v0, p0, $tx->r:$manager
-        if-eqz v0, :defer
+        if-eqz v0, :open
         iget-boolean v1, v0, $manager->b:Z
-        if-nez v1, :defer
+        if-nez v1, :open
         iget-object v1, v0, $manager->x:$host
-        if-eqz v1, :defer
+        if-eqz v1, :open
         iget-boolean v2, v0, $manager->K:Z
-        if-nez v2, :defer
+        if-nez v2, :open
         iget-object v2, v0, $manager->h:$tx
-        if-nez v2, :defer
+        if-nez v2, :open
         invoke-virtual {v0}, $manager->U()Z
         move-result v2
-        if-nez v2, :defer
+        if-nez v2, :open
         iget-object v1, v1, $host->w:Landroid/os/Handler;
-        if-eqz v1, :defer
+        if-eqz v1, :open
         invoke-virtual {v1}, Landroid/os/Handler;->getLooper()Landroid/os/Looper;
         move-result-object v1
         invoke-static {}, Landroid/os/Looper;->myLooper()Landroid/os/Looper;
         move-result-object v2
-        if-ne v1, v2, :defer
+        if-ne v1, v2, :open
         invoke-virtual {v0}, $manager->F()V
-        const-string v1, "TVG_Settings"
-        const-string v2, "Header transaction executed before pane open"
-        invoke-static {v1, v2}, Landroid/util/Log;->d(Ljava/lang/String;Ljava/lang/String;)I
-        goto :open
-        :defer
-        const-string v1, "TVG_Settings"
-        const-string v2, "Header transaction queued; unsafe to flush"
-        invoke-static {v1, v2}, Landroid/util/Log;->d(Ljava/lang/String;Ljava/lang/String;)I
         :open
         invoke-virtual {p1}, $pane->n()V
         return-void

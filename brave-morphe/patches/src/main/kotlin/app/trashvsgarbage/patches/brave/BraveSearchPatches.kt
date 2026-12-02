@@ -254,7 +254,6 @@ val hideSearch = patch(
                 const/4 p2, 0x0
             """.trimIndent(), ExternalLabel("original", 0))
             compactTabOverview()
-            println("[Hide tab search] Model guard, search height and overview spacer patched")
         }
         if (hideSettings == true) {
             val create = method("Lx9h;", "b", "V", listOf("Landroid/view/Menu;", "Luo3;", "Lw9h;"))
@@ -311,7 +310,6 @@ val hideSearch = patch(
                 invoke-interface {p0, v0}, Landroid/view/Menu;->removeItem(I)V
             """.trimIndent())
             collapseSettingsSearchViews()
-            println("[Hide settings search] Original visibility calls and three search layouts patched")
         }
     }
 }
@@ -406,7 +404,6 @@ val hideSettingsButtons = patch(
             m.replaceInvoke(sites.single(), reference)
         }
         if (hideHelp == true) hideDynamicPrivacyHelp(privacy)
-        println("[Hide settings close and help buttons] Post-super, fragment and dynamic privacy menu filters installed")
     }
 }
 
@@ -541,5 +538,4 @@ private fun hideCustomizeMenuShortcut() {
         addresses[remove + 1]) { "Browser menu loop continuation changed" }
     impl.replaceInstruction(i, BuilderInstruction22t(
         Opcode.IF_EQ, 6, 4, impl.newLabelForIndex(remove)))
-    println("[Hide customize menu] Overflow shortcut removed; Appearance entry preserved")
 }

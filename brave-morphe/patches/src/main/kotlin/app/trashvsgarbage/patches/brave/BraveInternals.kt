@@ -26,7 +26,6 @@ internal const val PREFS = "Lorg/chromium/components/prefs/PrefService;"
 internal const val MAIN_SETTINGS = "Lorg/chromium/chrome/browser/settings/BraveMainPreferencesBase;"
 internal const val AUTOFILL_SETTINGS = "Lorg/chromium/chrome/browser/autofill/settings/AutofillAndPasswordsFragment;"
 internal const val PREF = "Landroidx/preference/Preference;"
-internal const val COMMAND = "Lorg/chromium/base/CommandLine;"
 
 internal val braveCompatibility = Compatibility(
     name = "Brave Browser",
@@ -61,10 +60,12 @@ internal fun method(
         parameters = args, strings = requiredStrings.toList().takeIf { it.isNotEmpty() }
     ).method
     val instructions = checkNotNull(target.implementation).instructions
-    val actualStrings = instructions.mapNotNull {
-        ((it as? ReferenceInstruction)?.reference as? StringReference)?.string
-    }.toSet()
-    check(requiredStrings.all { it in actualStrings }) { "Fingerprint changed: $owner->$name" }
+    if (requiredStrings.isNotEmpty()) {
+        val actualStrings = instructions.mapNotNull {
+            ((it as? ReferenceInstruction)?.reference as? StringReference)?.string
+        }.toSet()
+        check(requiredStrings.all { it in actualStrings }) { "Fingerprint changed: $owner->$name" }
+    }
     return target
 }
 

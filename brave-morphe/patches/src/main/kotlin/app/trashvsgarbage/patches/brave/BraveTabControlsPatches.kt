@@ -51,7 +51,6 @@ internal val disableTabTransitionAnimations = patch {
         val target = method("Ley8;", "s", "V", listOf("Z"))
         check(checkNotNull(target.implementation).registerCount == 15)
         overrideFlagRead(target, "s3", false)
-        println("[Disable tab transition animations] ShowTabListAnimations consumer forced off")
     }
 }
 
@@ -65,7 +64,6 @@ internal val keepBrowserControlsVisible = patch {
         check(checkNotNull(target.implementation).registerCount == 2 &&
             target.invokes("Lwy2;", "t", "V", listOf("I")).size == 1)
         overrideFlagRead(target, "G3", true)
-        println("[Keep browser panels visible on scroll] Toolbar scroll-ablation consumer enabled")
     }
 }
 
@@ -147,6 +145,5 @@ internal val hideEmptyAppearanceCategory = patch {
         """.trimIndent())
         check(clazz.methods.add(helper))
         target.replaceInvoke(index, ImmutableMethodReference(owner, name, args, list))
-        println("[Hide empty appearance category] Final adapter snapshot filtered at q0f.I")
     }
 }

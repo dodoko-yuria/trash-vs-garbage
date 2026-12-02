@@ -192,7 +192,6 @@ val fullWidthSettings = patch(
             // Never consume an additional caller register.
             target.replaceInvoke(i, ref)
         }
-        println("[Full-width settings] Main and detail row margins cleared; 16dp content inset retained")
     }
 }
 

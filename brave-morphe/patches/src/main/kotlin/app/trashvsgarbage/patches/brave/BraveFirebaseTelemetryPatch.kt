@@ -30,6 +30,5 @@ internal val blockFirebaseTelemetry = patch {
             invoke-direct/range {v0 .. v5}, Ljf3;-><init>(ILjava/net/URL;JLjava/lang/String;)V
             return-object v0
         """.trimIndent())
-        println("[Block Firebase logging transport] CCT HTTP operation short-circuited")
     }
 }

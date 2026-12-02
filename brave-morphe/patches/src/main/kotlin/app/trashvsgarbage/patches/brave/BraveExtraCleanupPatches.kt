@@ -23,7 +23,6 @@ internal val disableTranslator = patch {
             "translation_advanced_settings_section", "translate_settings_target_language",
             "translate_settings_always_languages", "translate_settings_never_languages"
         ))
-        println("[Disable built-in translator] Preference, Java gate and translation settings disabled")
     }
 }
 
@@ -45,7 +44,6 @@ internal val disablePrivacyReport = patch {
         setter.addInstructions(0, "const/4 p1, 0x0")
         hidePreferenceKeys(listOf("brave_stats", "show_brave_stats",
             "brave_stats_notification", "clear_brave_stats"))
-        println("[Hide privacy report] Presentation and NTP statistics guarded; Shields untouched")
     }
 }
 
@@ -70,7 +68,6 @@ internal val disableHomeScreenWidget = patch {
             matches.forEach { it.setAttributeNS(ns, "android:enabled", "false") }
         }
         hidePreferenceKeys(listOf("home_screen_widget"))
-        println("[Disable home screen widget] Three Android widget receivers disabled")
     }
 }
 
@@ -96,6 +93,5 @@ internal val enableDarkenWebsitesCheckbox = patch {
             return v0
         """.trimIndent(), ExternalLabel("original", 0))
         hidePreferenceKeys(listOf("brave_night_mode_enabled_key"))
-        println("[Enable darken websites checkbox] Effective feature gate enabled; old switch hidden")
     }
 }

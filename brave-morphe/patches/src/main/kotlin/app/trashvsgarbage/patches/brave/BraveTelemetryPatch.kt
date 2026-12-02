@@ -96,6 +96,5 @@ internal val disableBraveTelemetry = patch {
             "send_web_discovery", "web_discovery_project_switch",
             "usage_and_crash_reports", "usage_stats_reporting"
         ))
-        println("[Disable telemetry preferences] Local-state/profile defaults, consent and uploads guarded")
     }
 }
