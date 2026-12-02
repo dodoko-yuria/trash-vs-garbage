@@ -45,12 +45,7 @@ internal val disableBraveServices = patch {
     }
 }
 
-@Suppress("unused")
-val externalAutofillOnly = patch(
-    name = "External autofill only",
-    description = "Disables Brave password saving, address and card autofill; selects Android external autofill when allowed. Existing saved data is not deleted.",
-    default = true
-) {
+internal val externalAutofillOnly = patch {
     compatibleWith(braveCompatibility)
     dependsOn(nativeExtraction)
     execute {
@@ -84,7 +79,7 @@ val disableBraveSync = patch(
     default = true
 ) {
     compatibleWith(braveCompatibility)
-    dependsOn(nativeExtraction)
+    dependsOn(braveDefaults)
     execute {
         val main = method(MAIN_SETTINGS, "g4", "V", emptyList(), "brave_sync_layout")
         // Do not append --disable-sync. It prevents SyncService creation;

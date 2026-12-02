@@ -1,6 +1,7 @@
 package app.trashvsgarbage.patches.brave
 
 import app.morphe.patcher.extensions.InstructionExtensions.addInstructionsWithLabels
+import app.morphe.patcher.extensions.InstructionExtensions.addInstructions
 import app.morphe.patcher.patch.mutableClassDefBy
 import app.morphe.patcher.patch.patch
 import app.morphe.patcher.util.proxy.mutableTypes.MutableMethod
@@ -8,6 +9,8 @@ import app.morphe.patcher.util.smali.ExternalLabel
 import com.android.tools.smali.dexlib2.Opcode
 import com.android.tools.smali.dexlib2.builder.instruction.BuilderInstruction11n
 import com.android.tools.smali.dexlib2.iface.instruction.FiveRegisterInstruction
+import com.android.tools.smali.dexlib2.iface.instruction.RegisterRangeInstruction
+import com.android.tools.smali.dexlib2.iface.reference.MethodReference
 import com.android.tools.smali.dexlib2.iface.instruction.NarrowLiteralInstruction
 import com.android.tools.smali.dexlib2.iface.instruction.OneRegisterInstruction
 import com.android.tools.smali.dexlib2.iface.instruction.ReferenceInstruction
@@ -52,7 +55,8 @@ internal val disableSettingsTransitions = patch {
         sites.forEach { (i, _) ->
             impl.replaceInstruction(i, BuilderInstruction11n(Opcode.CONST_4, 2, 0))
         }
-        println("[Settings transitions] Eight fragment animation resource assignments cleared")
+        disableSettingsPaneMotion()
+        println("[Settings transitions] Fragment animation resources cleared and settings pane duration minimized")
     }
 }
 
@@ -143,4 +147,70 @@ internal val useTrashTabIcon = patch {
         target.replaceInvoke(sites.single(), ImmutableMethodReference(owner, name, args, view))
         println("[Trash tab icon] Stock delete drawable substituted")
     }
+}
+
+
+/** Settings uses a SlidingPaneLayout in MultiColumnSettings in addition to
+ * fragment transitions. Its ViewDragHelper starts an OverScroller with an
+ * independently calculated duration. Keep the original settle operation,
+ * callbacks and final coordinates. Only change the duration when the parent
+ * is the settings sliding pane containing preferences_detail_pane. */
+private fun disableSettingsPaneMotion() {
+    val owner = "Lltl;"
+    val pane = "Luwh;"
+    val group = "Landroid/view/ViewGroup;"
+    val view = "Landroid/view/View;"
+    val target = method(owner, "k", "Z", listOf("I", "I", "I", "I"))
+    val impl = checkNotNull(target.implementation)
+    check(impl.registerCount == 16 && (target.accessFlags and 8) == 0)
+    val insns = impl.instructions
+    val sites = insns.mapIndexedNotNull { i, insn ->
+        val ref = (insn as? ReferenceInstruction)?.reference as? MethodReference
+        val range = insn as? RegisterRangeInstruction
+        i.takeIf { insn.opcode == Opcode.INVOKE_VIRTUAL_RANGE &&
+            ref?.definingClass == "Landroid/widget/OverScroller;" &&
+            ref.name == "startScroll" && ref.returnType == "V" &&
+            ref.parameterTypes.map { it.toString() } == listOf("I", "I", "I", "I", "I") &&
+            range?.startRegister == 0 && range.registerCount == 6 }
+    }
+    check(sites.size == 1) { "Settings pane settle fingerprint changed" }
+    val i = sites.single()
+    // Original code keeps this in v11 (p0); the next call after startScroll
+    // uses that same register for Lltl.r(int). Duration is v5, the final
+    // argument of the range invoke; no coordinate or receiver is changed.
+    check(i + 2 < insns.size && insns[i + 1].opcode == Opcode.CONST_4 &&
+        (insns[i + 2] as? FiveRegisterInstruction)?.registerC == 11 &&
+        ((insns[i + 2] as? ReferenceInstruction)?.reference as? MethodReference)?.let {
+            it.definingClass == owner && it.name == "r" && it.returnType == "V"
+        } == true)
+    val clazz = mutableClassDefBy(owner)
+    check(clazz.fields.any { it.name == "v" && it.type == group }) {
+        "ViewDragHelper parent field changed"
+    }
+    val name = "tvgSettingsSettleDuration"
+    check(clazz.methods.none { it.name == name })
+    val args = listOf(owner, "I")
+    val helper = MutableMethod(ImmutableMethod(
+        owner, name, args.map { ImmutableMethodParameter(it, emptySet(), null) },
+        "I", 0x000a, emptySet(), emptySet(),
+        ImmutableMethodImplementation(4, listOf(ImmutableInstruction11x(Opcode.RETURN, 3)),
+            emptyList(), emptyList())
+    ))
+    helper.addInstructionsWithLabels(0, """
+        iget-object v0, p0, $owner->v:$group
+        instance-of v1, v0, $pane
+        if-eqz v1, :original
+        const v1, 0x7f010c71
+        invoke-virtual {v0, v1}, $view->findViewById(I)$view
+        move-result-object v0
+        if-eqz v0, :original
+        const/4 p1, 0x1
+        :original
+        return p1
+    """.trimIndent())
+    check(clazz.methods.add(helper))
+    target.addInstructions(i, """
+        invoke-static {v11, v5}, $owner->$name($ownerI)I
+        move-result v5
+    """.trimIndent())
 }

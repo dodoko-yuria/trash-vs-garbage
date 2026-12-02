@@ -4,6 +4,7 @@ import app.morphe.patcher.extensions.InstructionExtensions.addInstructions
 import app.morphe.patcher.extensions.InstructionExtensions.addInstructionsWithLabels
 import app.morphe.patcher.patch.mutableClassDefBy
 import app.morphe.patcher.patch.patch
+import app.morphe.patcher.patch.booleanOption
 import app.morphe.patcher.util.proxy.mutableTypes.MutableMethod
 import app.morphe.patcher.util.smali.ExternalLabel
 import com.android.tools.smali.dexlib2.Opcode
@@ -221,98 +222,125 @@ private fun collapseSettingsSearchViews() {
     }
 }
 
-internal val hideTabSearch = patch {
+@Suppress("unused")
+val hideSearch = patch(
+    name = "Hide search",
+    description = "Independently hides tab search and settings search, including their reserved space.",
+    default = false
+) {
     compatibleWith(braveCompatibility)
-    dependsOn(nativeExtraction)
+    dependsOn(braveDefaults)
+    val hideTabs by booleanOption(
+        key = "hideTabSearch", default = true, title = "Hide tab search",
+        description = "Hide search in the tab overview and remove its reserved space."
+    )
+    val hideSettings by booleanOption(
+        key = "hideSettingsSearch", default = true, title = "Hide settings search",
+        description = "Hide the search panel and its spacing in browser settings."
+    )
     execute {
-        val setter = method(MODEL, "o", "V", listOf("Lebf;", "Z"))
-        check(checkNotNull(setter.implementation).registerCount == 6 &&
-            (setter.accessFlags and 8) == 0)
-        setter.addInstructionsWithLabels(0, """
-            sget-object v0, Lj09;->d:Lebf;
-            if-eq p1, v0, :hide
-            sget-object v0, Lj09;->f:Lebf;
-            if-ne p1, v0, :original
-            :hide
-            const/4 p2, 0x0
-        """.trimIndent(), ExternalLabel("original", 0))
-        compactTabOverview()
-        println("[Hide tab search] Model guard, search height and overview spacer patched")
-    }
-}
-
-internal val hideSettingsSearch = patch {
-    compatibleWith(braveCompatibility)
-    dependsOn(nativeExtraction)
-    execute {
-        val create = method("Lx9h;", "b", "V", listOf("Landroid/view/Menu;", "Luo3;", "Lw9h;"))
-        val prepare = method("Lx9h;", "d", "V", listOf("Landroid/view/Menu;", "Lw9h;"))
-        val update = method(SEARCH, "H", "V", emptyList())
-        val init = method(SEARCH, "r", "V", listOf("Landroid/os/Bundle;"))
-        check(checkNotNull(create.implementation).registerCount == 6 &&
-            (create.accessFlags and 8) != 0 &&
-            checkNotNull(create.implementation).instructions.any {
-                (it as? NarrowLiteralInstruction)?.narrowLiteral == 0x7f0109bc
-            } && checkNotNull(prepare.implementation).registerCount == 4 &&
-            (prepare.accessFlags and 8) != 0)
-        check(checkNotNull(update.implementation).registerCount == 2 &&
-            checkNotNull(init.implementation).registerCount == 14)
-        val updates = update.invokes(VIEW, "setVisibility", "V", listOf("I"))
-        check(updates.size == 1) { "Settings search H fingerprint changed" }
-        val original = checkNotNull(init.implementation).instructions
-        val initial = init.invokes(VIEW, "setVisibility", "V", listOf("I")).filter { i ->
-            if (i < 2) false else {
-                val lookup = original[i - 2]
-                val ref = (lookup as? ReferenceInstruction)?.reference as? MethodReference
-                val result = original[i - 1] as? OneRegisterInstruction
-                val call = original[i] as? FiveRegisterInstruction
-                lookup.opcode == Opcode.INVOKE_VIRTUAL && ref?.definingClass == SEARCH &&
-                    ref.name == "k" && ref.returnType == VIEW &&
-                    ref.parameterTypes.map { it.toString() } == listOf("I") &&
-                    original[i - 1].opcode == Opcode.MOVE_RESULT_OBJECT &&
-                    result?.registerA == 3 && call?.registerC == 3
-            }
+        if (hideTabs == true) {
+            val setter = method(MODEL, "o", "V", listOf("Lebf;", "Z"))
+            check(checkNotNull(setter.implementation).registerCount == 6 &&
+                (setter.accessFlags and 8) == 0)
+            setter.addInstructionsWithLabels(0, """
+                sget-object v0, Lj09;->d:Lebf;
+                if-eq p1, v0, :hide
+                sget-object v0, Lj09;->f:Lebf;
+                if-ne p1, v0, :original
+                :hide
+                const/4 p2, 0x0
+            """.trimIndent(), ExternalLabel("original", 0))
+            compactTabOverview()
+            println("[Hide tab search] Model guard, search height and overview spacer patched")
         }
-        check(initial.size == 1) { "Settings search initial visibility fingerprint changed" }
-        val clazz = mutableClassDefBy(SEARCH)
-        val name = "tvgHideSearchView"
-        val args = listOf(VIEW, "I")
-        check(clazz.methods.none { it.name == name })
-        val helper = MutableMethod(ImmutableMethod(
-            SEARCH, name, args.map { ImmutableMethodParameter(it, emptySet(), null) },
-            "V", 0x000a, emptySet(), emptySet(),
-            ImmutableMethodImplementation(2, listOf(ImmutableInstruction10x(Opcode.RETURN_VOID)), emptyList(), emptyList())
-        ))
-        // Both argument registers match the original invoke. The integer can
-        // safely be replaced inside the new frame without changing caller state.
-        helper.addInstructions(0, """
-            const/16 p1, 0x8
-            invoke-virtual {p0, p1}, $VIEW->setVisibility(I)V
-        """.trimIndent())
-        check(clazz.methods.add(helper))
-        val ref = ImmutableMethodReference(SEARCH, name, args, "V")
-        update.replaceInvoke(updates.single(), ref)
-        init.replaceInvoke(initial.single(), ref)
-        create.addInstructions(0, "return-void")
-        prepare.addInstructions(0, """
-            const v0, 0x7f0109bc
-            invoke-interface {p0, v0}, Landroid/view/Menu;->removeItem(I)V
-        """.trimIndent())
-        collapseSettingsSearchViews()
-        println("[Hide settings search] Original visibility calls and three search layouts patched")
+        if (hideSettings == true) {
+            val create = method("Lx9h;", "b", "V", listOf("Landroid/view/Menu;", "Luo3;", "Lw9h;"))
+            val prepare = method("Lx9h;", "d", "V", listOf("Landroid/view/Menu;", "Lw9h;"))
+            val update = method(SEARCH, "H", "V", emptyList())
+            val init = method(SEARCH, "r", "V", listOf("Landroid/os/Bundle;"))
+            check(checkNotNull(create.implementation).registerCount == 6 &&
+                (create.accessFlags and 8) != 0 &&
+                checkNotNull(create.implementation).instructions.any {
+                    (it as? NarrowLiteralInstruction)?.narrowLiteral == 0x7f0109bc
+                } && checkNotNull(prepare.implementation).registerCount == 4 &&
+                (prepare.accessFlags and 8) != 0)
+            check(checkNotNull(update.implementation).registerCount == 2 &&
+                checkNotNull(init.implementation).registerCount == 14)
+            val updates = update.invokes(VIEW, "setVisibility", "V", listOf("I"))
+            check(updates.size == 1) { "Settings search H fingerprint changed" }
+            val original = checkNotNull(init.implementation).instructions
+            val initial = init.invokes(VIEW, "setVisibility", "V", listOf("I")).filter { i ->
+                if (i < 2) false else {
+                    val lookup = original[i - 2]
+                    val ref = (lookup as? ReferenceInstruction)?.reference as? MethodReference
+                    val result = original[i - 1] as? OneRegisterInstruction
+                    val call = original[i] as? FiveRegisterInstruction
+                    lookup.opcode == Opcode.INVOKE_VIRTUAL && ref?.definingClass == SEARCH &&
+                        ref.name == "k" && ref.returnType == VIEW &&
+                        ref.parameterTypes.map { it.toString() } == listOf("I") &&
+                        original[i - 1].opcode == Opcode.MOVE_RESULT_OBJECT &&
+                        result?.registerA == 3 && call?.registerC == 3
+                }
+            }
+            check(initial.size == 1) { "Settings search initial visibility fingerprint changed" }
+            val clazz = mutableClassDefBy(SEARCH)
+            val name = "tvgHideSearchView"
+            val args = listOf(VIEW, "I")
+            check(clazz.methods.none { it.name == name })
+            val helper = MutableMethod(ImmutableMethod(
+                SEARCH, name, args.map { ImmutableMethodParameter(it, emptySet(), null) },
+                "V", 0x000a, emptySet(), emptySet(),
+                ImmutableMethodImplementation(2, listOf(ImmutableInstruction10x(Opcode.RETURN_VOID)), emptyList(), emptyList())
+            ))
+            // Both argument registers match the original invoke. The integer can
+            // safely be replaced inside the new frame without changing caller state.
+            helper.addInstructions(0, """
+                const/16 p1, 0x8
+                invoke-virtual {p0, p1}, $VIEW->setVisibility(I)V
+            """.trimIndent())
+            check(clazz.methods.add(helper))
+            val ref = ImmutableMethodReference(SEARCH, name, args, "V")
+            update.replaceInvoke(updates.single(), ref)
+            init.replaceInvoke(initial.single(), ref)
+            create.addInstructions(0, "return-void")
+            prepare.addInstructions(0, """
+                const v0, 0x7f0109bc
+                invoke-interface {p0, v0}, Landroid/view/Menu;->removeItem(I)V
+            """.trimIndent())
+            collapseSettingsSearchViews()
+            println("[Hide settings search] Original visibility calls and three search layouts patched")
+        }
     }
 }
 
 
-internal val hideSettingsActions = patch {
+@Suppress("unused")
+val hideSettingsButtons = patch(
+    name = "Hide settings button",
+    description = "Independently hides the close (X) and help (?) buttons inside Brave settings; keeps back navigation.",
+    default = false
+) {
     compatibleWith(braveCompatibility)
-    dependsOn(nativeExtraction)
+    dependsOn(braveDefaults)
+    val hideClose by booleanOption(
+        key = "hideSettingsButton", default = true, title = "Hide settings button",
+        description = "Hide the X close action in browser settings."
+    )
+    val hideHelp by booleanOption(
+        key = "hideHelpButton", default = true, title = "Hide help button",
+        description = "Hide help and feedback actions in browser settings."
+    )
     execute {
         val owner = "Lorg/chromium/chrome/browser/settings/BraveSettingsActivity;"
         val parent = "Lorg/chromium/chrome/browser/settings/SettingsActivity;"
         val menu = "Landroid/view/Menu;"
         val inflater = "Landroid/view/MenuInflater;"
-        val ids = listOf("0x7f0103dd", "0x7f0107d9", "0x7f0107d7", "0x7f0109bf")
+        val ids = buildList {
+            if (hideClose == true) add("0x7f0103dd")
+            if (hideHelp == true) addAll(listOf("0x7f0107d9", "0x7f0107d7", "0x7f0109bf"))
+        }
+        if (ids.isEmpty()) return@execute
         val code = ids.joinToString("\n") { id ->
             "const v0, $id\ninvoke-interface {p1, v0}, $menu->removeItem(I)V"
         }
@@ -370,7 +398,7 @@ internal val hideSettingsActions = patch {
             })
             m.replaceInvoke(sites.single(), reference)
         }
-        hideDynamicPrivacyHelp(privacy)
+        if (hideHelp == true) hideDynamicPrivacyHelp(privacy)
         println("[Hide settings close and help buttons] Post-super, fragment and dynamic privacy menu filters installed")
     }
 }
