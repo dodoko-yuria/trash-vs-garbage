@@ -4,7 +4,7 @@ Unofficial Morphe patch collection for Android. One MPP supports both apps.
 
 | App | Target | Patches |
 | --- | --- | --- |
-| Brave Browser | 1.100.59 ARM64 | 14 configurable debloat, privacy and UI patches |
+| Brave Browser | 1.100.59 ARM64 | 15 configurable debloat, privacy and UI patches |
 | Obtainium | 1.7.5 (official APK) | Fix white navigation bar (experimental) |
 
 ## Download and use
@@ -59,7 +59,7 @@ Independent project, not affiliated with Obtainium, Brave, Kveld or Morphe.
 
 ## Brave patch groups
 
-Fourteen visible Brave patches; search and settings buttons each have two
+Fifteen visible Brave patches; search and settings buttons each have two
 independent boolean options in Morphe Manager, both enabled by default when
 their patch is selected. External autofill, early preference visibility,
 empty appearance category cleanup and native extraction are automatic
@@ -68,3 +68,5 @@ external autofill. Existing password data is not deleted. Sync remains an
 independent option. Tab overview transition animations are left stock in
 this version; the old implementation remains available in source. Settings
 transitions have their own opt-in patch. Obtainium is unchanged.
+
+`Improve Speed Dial` is an optional appearance patch: full-width shortcut strip and smaller Add icon. Leave Kveld's Hide Top Sites option disabled to use shortcuts.

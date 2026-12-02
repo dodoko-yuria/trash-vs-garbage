@@ -133,7 +133,7 @@ jobs:
 
           Import the single MPP into Morphe Manager. Select only the patches for the original app you are patching.
           Disable Kveld Brave Origin; keep Kveld Block Telemetry for native endpoints.
-          Brave exposes fourteen configurable patches. Origins, Sync, Translate, Privacy Report and Widgets are enabled by default; telemetry and UI patches are opt-in. External autofill and empty-category cleanup are shared automatic dependencies. Re-select patches in Morphe Manager.
+          Brave exposes fifteen configurable patches, including Improve Speed Dial. Origins, Sync, Translate, Privacy Report and Widgets are enabled by default; telemetry and UI patches are opt-in. External autofill and empty-category cleanup are shared automatic dependencies. Re-select patches in Morphe Manager.
 
           ## Validation
           The MPP was compiled and the Obtainium patch was applied in CI. This does not certify Android runtime behavior.

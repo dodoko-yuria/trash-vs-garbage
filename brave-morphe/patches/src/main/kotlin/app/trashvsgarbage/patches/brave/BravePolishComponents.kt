@@ -60,7 +60,8 @@ internal val disableSettingsTransitions = patch {
         }
         synchronizeSettingsHeaderTransaction()
         disableSettingsPaneMotion()
-        println("[Settings transitions] Header transaction committed before zero-duration pane opening; stock Q4 restored")
+        finishSettingsHeaderAfterLayout()
+        println("[Settings transitions] Header fade disabled; reveal after layout with zero-duration motion")
     }
 }
 
@@ -265,6 +266,22 @@ private fun synchronizeSettingsHeaderTransaction() {
         (insns[i - 1] as OneRegisterInstruction).registerA == 7) {
         "Settings header open/commit registers changed"
     }
+    val fade = insns.mapIndexedNotNull { index, op ->
+        index.takeIf { op.opcode == Opcode.CONST_16 &&
+            (op as? NarrowLiteralInstruction)?.narrowLiteral == 0x1003 &&
+            (op as? OneRegisterInstruction)?.registerA == 1 }
+    }
+    val transitStores = insns.filter { op ->
+        val field = (op as? ReferenceInstruction)?.reference as? FieldReference
+        val regs = op as? TwoRegisterInstruction
+        op.opcode == Opcode.IPUT && field?.definingClass == tx &&
+            field.name == "f" && field.type == "I" && regs?.registerA == 1
+    }
+    check(fade.size == 1 && transitStores.size == 2 && fade.single() < i) {
+        "Settings fragment fade assignment changed"
+    }
+    // Clear the local TRANSIT_FRAGMENT_FADE value, not a global animation.
+    impl.replaceInstruction(fade.single(), BuilderInstruction11n(Opcode.CONST_4, 1, 0))
     val managerClass = mutableClassDefBy(manager)
     val hostClass = mutableClassDefBy(host)
     val requiredFields = mapOf("b" to "Z", "x" to host, "K" to "Z", "h" to tx)
@@ -321,9 +338,25 @@ private fun synchronizeSettingsHeaderTransaction() {
         if-ne v1, v2, :defer
         invoke-virtual {v0}, $manager->F()V
         const-string v1, "TVG_Settings"
-        const-string v2, "Header transaction executed before pane open"
+        const-string v2, "Header transaction executed; checking detail layout"
         invoke-static {v1, v2}, Landroid/util/Log;->d(Ljava/lang/String;Ljava/lang/String;)I
-        goto :open
+        invoke-virtual {p1}, $view->isAttachedToWindow()Z
+        move-result v0
+        if-eqz v0, :open
+        const v0, 0x7f010c70
+        invoke-virtual {p1, v0}, $view->findViewById(I)$view
+        move-result-object v0
+        instance-of v1, v0, Landroid/view/ViewGroup;
+        if-eqz v1, :open
+        check-cast v0, Landroid/view/ViewGroup;
+        invoke-virtual {v0}, Landroid/view/ViewGroup;->getChildCount()I
+        move-result v1
+        if-lez v1, :open
+        const v0, 0x7f010c71
+        sget-object v1, Ljava/lang/Boolean;->TRUE:Ljava/lang/Boolean;
+        invoke-virtual {p1, v0, v1}, $view->setTag(ILjava/lang/Object;)V
+        invoke-virtual {p1}, $view->requestLayout()V
+        return-void
         :defer
         const-string v1, "TVG_Settings"
         const-string v2, "Header transaction queued; unsafe to flush"
@@ -383,4 +416,50 @@ private fun replaceSiteDataMenuIcon() {
     check(sites.size == 1) { "Site data menu icon fingerprint changed" }
     impl.replaceInstruction(sites.single(), BuilderInstruction31i(
         Opcode.CONST, 16, 0x7f0904cd))
+}
+
+
+/** Keep the header visible until the committed replacement is laid out.
+ * Consume an instance-local one-shot tag after stock layout; then settle
+ * the zero-duration scroll. No timer or global animation change. */
+private fun finishSettingsHeaderAfterLayout() {
+    val pane = "Luwh;"
+    val view = "Landroid/view/View;"
+    val target = method(pane, "onLayout", "V", listOf("Z", "I", "I", "I", "I"))
+    val impl = checkNotNull(target.implementation)
+    check(impl.registerCount == 29 &&
+        target.invokes(view, "layout", "V", listOf("I", "I", "I", "I")).isNotEmpty()) {
+        "Settings sliding pane layout changed"
+    }
+    check((method(pane, "n", "V", emptyList()).accessFlags and 1) != 0 &&
+        (method(pane, "computeScroll", "V", emptyList()).accessFlags and 1) != 0)
+    val clazz = mutableClassDefBy(pane)
+    val name = "tvgRevealLaidOutDetail"
+    val args = listOf(pane)
+    check(clazz.methods.none { it.name == name })
+    val helper = MutableMethod(ImmutableMethod(
+        pane, name, args.map { ImmutableMethodParameter(it, emptySet(), null) },
+        "V", 0x000a, emptySet(), emptySet(),
+        ImmutableMethodImplementation(4, listOf(
+            com.android.tools.smali.dexlib2.immutable.instruction.ImmutableInstruction10x(Opcode.RETURN_VOID)
+        ), emptyList(), emptyList())
+    ))
+    helper.addInstructionsWithLabels(0, """
+        const v0, 0x7f010c71
+        invoke-virtual {p0, v0}, $view->getTag(I)Ljava/lang/Object;
+        move-result-object v1
+        sget-object v2, Ljava/lang/Boolean;->TRUE:Ljava/lang/Boolean;
+        if-ne v1, v2, :done
+        const/4 v1, 0x0
+        invoke-virtual {p0, v0, v1}, $view->setTag(ILjava/lang/Object;)V
+        invoke-virtual {p0}, $pane->n()V
+        invoke-virtual {p0}, $pane->computeScroll()V
+        const-string v0, "TVG_Settings"
+        const-string v1, "Reveal detail after pane layout"
+        invoke-static {v0, v1}, Landroid/util/Log;->d(Ljava/lang/String;Ljava/lang/String;)I
+        :done
+        return-void
+    """.trimIndent())
+    check(clazz.methods.add(helper))
+    target.beforeVoidReturns("invoke-static/range {p0 .. p0}, $pane->$name($pane)V", 29)
 }
