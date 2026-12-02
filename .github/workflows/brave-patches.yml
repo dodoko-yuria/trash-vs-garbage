@@ -1,0 +1,79 @@
+name: Build Brave patches
+
+on:
+  push:
+    branches: [brave-patches]
+    paths:
+      - 'brave-morphe/**'
+      - '.github/workflows/brave-patches.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  packages: read
+
+concurrency:
+  group: brave-patches
+  cancel-in-progress: false
+
+jobs:
+  build:
+    if: github.ref_name == 'brave-patches'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      PACKAGE_TOKEN: ${{ secrets.MORPHE_PACKAGES_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '9.9.3'
+      - name: Configure credentials
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ -n "$PACKAGE_TOKEN" ]]; then
+            mkdir -p ~/.gradle
+            umask 077
+            printf 'gpr.user=%s\ngpr.key=%s\n' "$GITHUB_ACTOR" "$PACKAGE_TOKEN" >> ~/.gradle/gradle.properties
+          fi
+      - name: Build MPP
+        shell: bash
+        run: |
+          set -euo pipefail
+          version="1.0.0-dev.$GITHUB_RUN_NUMBER"
+          echo "PATCH_VERSION=$version" >> "$GITHUB_ENV"
+          gradle -p brave-morphe :patches:buildAndroid -Pversion="$version" --no-daemon
+          mkdir -p dist
+          shopt -s nullglob
+          bundles=(brave-morphe/patches/build/libs/*.mpp)
+          if [[ "${#bundles[@]}" != 1 ]]; then
+            echo "Expected exactly one MPP" >&2
+            exit 1
+          fi
+          cp "${bundles[0]}" "dist/trash-vs-garbage-brave-$version.mpp"
+          (cd dist && sha256sum *.mpp > SHA256SUMS)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: brave-patches
+          path: dist/
+          if-no-files-found: error
+      - name: Publish branch prerelease
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          tag="brave-v$PATCH_VERSION"
+          if gh release view "$tag" >/dev/null 2>&1; then
+            echo "Release already exists; no tag or asset will be overwritten."
+            exit 0
+          fi
+          gh release create "$tag" dist/* --target "$GITHUB_SHA" \
+            --prerelease --latest=false --title "Brave patches $PATCH_VERSION" \
+            --notes "Experimental Brave 1.100.59 ARM64 patches. Disable Kveld Brave Origin; enable Kveld Block Telemetry. Test on a backed-up installation."
