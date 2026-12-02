@@ -88,23 +88,21 @@ val externalAutofillOnly = patch(
 @Suppress("unused")
 val disableBraveSync = patch(
     name = "Disable Brave Sync",
-    description = "Adds Chromium's disable-sync switch at command-line initialization and hides the Brave Sync settings entry.",
+    description = "Disables sync through the native sync.managed preference while retaining SyncService for local bookmarks and recent tabs. Hides the sync settings entry.",
     default = true
 ) {
     compatibleWith(braveCompatibility)
     dependsOn(nativeExtraction)
     execute {
-        val init = method(COMMAND, "e", "V", listOf("[Ljava/lang/String;"))
         val main = method(MAIN_SETTINGS, "g4", "V", emptyList(), "brave_sync_layout")
-        // CommandLine.d is the audited singleton and a(String,String) appends a switch.
-        // Inject after the original initializer released its monitor, before returning.
-        init.beforeVoidReturns("""
-            sget-object v0, $COMMAND->d:$COMMAND
-            const-string v1, "disable-sync"
-            const/4 v2, 0x0
-            invoke-virtual {v0, v1, v2}, $COMMAND->a(Ljava/lang/String;Ljava/lang/String;)V
-        """.trimIndent(), 5)
+        // Do not append --disable-sync. It prevents SyncService creation;
+        // Brave's bookmark and recent-tabs screens dereference the service
+        // without checking for null (lv1.t and ezj.q in 1.100.59).
+        // Chromium SyncPrefs::IsSyncClientDisabledByPolicy reads this boolean
+        // directly, so the existing profile initialization helper can set it.
+        // Leave the service object, JNI, observers and local models intact.
+        installProfileDefaults("tvgDisableSync", listOf("sync.managed" to true))
         hideSettings(MAIN_SETTINGS, main, listOf("brave_sync_layout"))
-        println("[Disable Brave Sync] Native startup switch and settings entry patched")
+        println("[Disable Brave Sync] Managed preference enabled; SyncService creation retained")
     }
 }

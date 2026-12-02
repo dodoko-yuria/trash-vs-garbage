@@ -17,9 +17,9 @@ Experimental companion bundle for Kveld Morphe Patches; Brave 1.100.59
   availability checks, incognito handling and managed preferences. No stored
   data is deleted. This is profile initialization, not an enforcement hook
   for every native write or every possible password-manager entry point.
-- Disable Brave Sync: add the Chromium disable-sync command-line switch;
-  hide the main settings entry. Verify native Brave Sync with sync-internals;
-  not a migration or deletion of previously synced data.
+- Disable Brave Sync: set sync.managed=true during profile initialization; retain
+  SyncService creation and hide the main settings entry. Verify native Brave Sync
+  with sync-internals. No explicit deletion of previously synced data is requested.
 
 A hidden shared native extraction dependency follows Kveld's approach
 (android:extractNativeLibs=true). No native bytes are modified by this bundle.
@@ -78,3 +78,20 @@ New code is statically targeted; full compilation, patch execution, ART verifica
 - Block Firebase logging transport neutralizes the CCT HTTP operation hf3.a(If3) before URL.openConnection. Returns a terminal local 400, not a successful upload. Does not turn off other Firebase functionality, local logcat collection or all possible network telemetry.
 
 The new patches are opt-in. Enable the two revised search patches and the two new patches explicitly in Morphe Manager. The four original patches and other cleanup patches are unchanged. Static checks are not a substitute for ART launch/visual testing.
+
+## Sync crash hotfix
+
+Brave 1.100.59 crashed when opening bookmarks (lv1.t -> SyncService.m)
+and recent tabs (ezj.q -> SyncService.i) with the old --disable-sync switch.
+The switch is removed; the patch now sets the existing native sync.managed
+boolean through the original profile initialization helper. Chromium's
+SyncPrefs::IsSyncClientDisabledByPolicy reads that boolean directly. The key
+was located in the original ARM64 libchrome.so. This retains the real
+SyncService, rather than fabricating a stub or masking two null dereferences.
+
+Test local bookmarks (open/add/edit), recent tabs, a restart and
+brave://sync-internals. Existing sync membership and behavior must be checked
+on-device; policy-driven sync shutdown can affect synced/account data. Back
+up bookmarks and leave an existing sync chain before testing if necessary.
+No native library changes, no explicit data deletion and no unrelated UI
+changes in this hotfix. Runtime verification is pending.
