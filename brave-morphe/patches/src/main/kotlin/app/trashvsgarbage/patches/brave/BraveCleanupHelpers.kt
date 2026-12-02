@@ -10,6 +10,9 @@ import com.android.tools.smali.dexlib2.builder.instruction.BuilderInstruction35c
 import com.android.tools.smali.dexlib2.iface.instruction.FiveRegisterInstruction
 import com.android.tools.smali.dexlib2.iface.instruction.ReferenceInstruction
 import com.android.tools.smali.dexlib2.iface.reference.MethodReference
+import com.android.tools.smali.dexlib2.iface.reference.FieldReference
+import com.android.tools.smali.dexlib2.iface.instruction.TwoRegisterInstruction
+import com.android.tools.smali.dexlib2.iface.instruction.OneRegisterInstruction
 import com.android.tools.smali.dexlib2.immutable.ImmutableMethod
 import com.android.tools.smali.dexlib2.immutable.ImmutableMethodImplementation
 import com.android.tools.smali.dexlib2.immutable.ImmutableMethodParameter
@@ -52,6 +55,7 @@ internal fun hidePreferenceKeys(keys: List<String>) {
     }
     helper.addInstructionsWithLabels(0, "$tests\nconst/4 v0, 0x0\nreturn v0\n:hidden\nconst/4 v0, 0x1\nreturn v0")
     check(clazz.methods.add(helper))
+    addAdapterVisibilityFilter(name)
     visibility.addInstructionsWithLabels(0, """
         iget-object v0, p0, $PREF->G:Ljava/lang/String;
         invoke-static {v0}, $PREF->$name(Ljava/lang/String;)Z
@@ -154,4 +158,71 @@ internal fun forceSharedPreferenceReadFalse(target: MutableMethod, key: String, 
     check(clazz.methods.add(wrapper))
     val ref = ImmutableMethodReference(owner, name, allArgs, "Z")
     sites.forEach { target.replaceInvoke(it, ref) }
+}
+
+
+/** Filter the visible-list snapshot, including preferences whose backing
+ * visibility was set directly by Brave. Chain guards from selected patches
+ * so the outcome does not depend on patch execution order. */
+private fun addAdapterVisibilityFilter(hiddenName: String) {
+    val owner = "Lq0f;"
+    val target = method(owner, "D", "Ljava/util/ArrayList;", listOf("Lm0f;"))
+    val impl = checkNotNull(target.implementation)
+    check(impl.registerCount == 15)
+    val sites = impl.instructions.mapIndexedNotNull { i, insn ->
+        val ref = (insn as? ReferenceInstruction)?.reference
+        val field = ref as? FieldReference
+        val call = ref as? MethodReference
+        i.takeIf {
+            (insn.opcode == Opcode.IGET_BOOLEAN && field?.definingClass == PREF &&
+                field.name == "S" && field.type == "Z") ||
+            (insn.opcode == Opcode.INVOKE_STATIC && call?.definingClass == owner &&
+                call.name.startsWith("tvgVisible_") && call.returnType == "Z" &&
+                call.parameterTypes.map { it.toString() } == listOf(PREF))
+        }
+    }
+    check(sites.size == 1) { "Settings adapter visibility fingerprint changed" }
+    val index = sites.single()
+    val old = impl.instructions[index]
+    val previous = ((old as? ReferenceInstruction)?.reference as? MethodReference)?.name
+    val fallback = if (previous == null) {
+        val read = old as TwoRegisterInstruction
+        check(read.registerA == 9 && read.registerB == 8)
+        "iget-boolean v0, p0, $PREF->S:Z"
+    } else {
+        check((old as FiveRegisterInstruction).registerCount == 1 && old.registerC == 8)
+        check(impl.instructions[index + 1].opcode == Opcode.MOVE_RESULT &&
+            (impl.instructions[index + 1] as OneRegisterInstruction).registerA == 9)
+        "invoke-static {p0}, $owner->$previous($PREF)Z\nmove-result v0"
+    }
+    val name = "tvgVisible_" + hiddenName.removePrefix("tvgHidden_")
+    val clazz = mutableClassDefBy(owner)
+    check(clazz.methods.none { it.name == name })
+    val helper = MutableMethod(ImmutableMethod(
+        owner, name, listOf(ImmutableMethodParameter(PREF, emptySet(), null)),
+        "Z", 0x000a, emptySet(), emptySet(),
+        ImmutableMethodImplementation(3, listOf(
+            ImmutableInstruction11n(Opcode.CONST_4, 0, 0),
+            ImmutableInstruction11x(Opcode.RETURN, 0)
+        ), emptyList(), emptyList())
+    ))
+    helper.addInstructionsWithLabels(0, """
+        iget-object v0, p0, $PREF->G:Ljava/lang/String;
+        invoke-static {v0}, $PREF->$hiddenName(Ljava/lang/String;)Z
+        move-result v0
+        if-nez v0, :hidden
+        $fallback
+        return v0
+        :hidden
+        const/4 v0, 0x0
+        return v0
+    """.trimIndent())
+    check(clazz.methods.add(helper))
+    val ref = ImmutableMethodReference(owner, name, listOf(PREF), "Z")
+    if (previous == null) {
+        impl.replaceInstruction(index, BuilderInstruction35c(Opcode.INVOKE_STATIC, 1, 8, 0, 0, 0, 0, ref))
+        target.addInstructions(index + 1, "move-result v9")
+    } else {
+        target.replaceInvoke(index, ref)
+    }
 }

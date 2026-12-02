@@ -1,6 +1,10 @@
 package app.trashvsgarbage.patches.brave
 
 import app.morphe.patcher.extensions.InstructionExtensions.addInstructions
+import app.morphe.patcher.extensions.InstructionExtensions.addInstructionsWithLabels
+import app.morphe.patcher.util.smali.ExternalLabel
+import com.android.tools.smali.dexlib2.iface.instruction.ReferenceInstruction
+import com.android.tools.smali.dexlib2.iface.reference.MethodReference
 import app.morphe.patcher.patch.document
 import app.morphe.patcher.patch.patch
 import org.w3c.dom.Element
@@ -41,7 +45,7 @@ val disableTranslator = patch(
         installProfileDefaults("tvgDisableTranslate", listOf("translate.enabled" to false))
         availability.forceBoolean(false)
         hidePreferenceKeys(listOf(
-            "translate_switch", "translation_settings_section",
+            "brave_translate_feature", "translate_switch", "translation_settings_section",
             "translation_advanced_settings_section", "translate_settings_target_language",
             "translate_settings_always_languages", "translate_settings_never_languages"
         ))
@@ -103,5 +107,36 @@ val disableHomeScreenWidget = patch(
         }
         hidePreferenceKeys(listOf("home_screen_widget"))
         println("[Disable home screen widget] Three Android widget receivers disabled")
+    }
+}
+
+
+@Suppress("unused")
+val enableDarkenWebsitesCheckbox = patch(
+    name = "Enable darken websites checkbox",
+    description = "Enables DarkenWebsitesCheckboxInThemesSetting for the Java feature query and hides the redundant Brave Night mode switch. Does not force every website dark.",
+    default = false
+) {
+    compatibleWith(braveCompatibility)
+    dependsOn(nativeExtraction)
+    execute {
+        val flag = "DarkenWebsitesCheckboxInThemesSetting"
+        val query = method("Ln97;", "j", "Z", listOf("Ljava/lang/String;"))
+        val impl = checkNotNull(query.implementation)
+        check(impl.registerCount == 4 && (query.accessFlags and 8) == 0 &&
+            impl.instructions.any {
+                val r = (it as? ReferenceInstruction)?.reference as? MethodReference
+                r?.definingClass == "LJ/N;" && r.name == "ZJO" && r.returnType == "Z"
+            })
+        query.addInstructionsWithLabels(0, """
+            const-string v0, "$flag"
+            invoke-virtual {v0, p1}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
+            move-result v0
+            if-eqz v0, :original
+            const/4 v0, 0x1
+            return v0
+        """.trimIndent(), ExternalLabel("original", 0))
+        hidePreferenceKeys(listOf("brave_night_mode_enabled_key"))
+        println("[Enable darken websites checkbox] Effective feature gate enabled; old switch hidden")
     }
 }

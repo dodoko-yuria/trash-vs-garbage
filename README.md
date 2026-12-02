@@ -4,7 +4,7 @@ Unofficial Morphe patch collection for Android. One MPP supports both apps.
 
 | App | Target | Patches |
 | --- | --- | --- |
-| Brave Browser | 1.100.59 ARM64 | 13 debloat, privacy, autofill and UI patches |
+| Brave Browser | 1.100.59 ARM64 | 14 debloat, privacy, autofill and UI patches |
 | Obtainium | 1.7.5 (official APK) | Fix white navigation bar (experimental) |
 
 ## Download and use

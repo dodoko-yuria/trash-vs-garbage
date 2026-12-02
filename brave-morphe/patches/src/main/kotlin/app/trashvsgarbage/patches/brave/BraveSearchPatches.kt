@@ -29,11 +29,13 @@ private const val HUB_MANAGER = "Lorg/chromium/chrome/browser/hub/HubManagerImpl
 private const val INFLATER = "Landroid/view/LayoutInflater;"
 private const val GROUP = "Landroid/view/ViewGroup;"
 private const val PARAMS = "Landroid/view/ViewGroup\$LayoutParams;"
+private const val MARGINS = "Landroid/view/ViewGroup\$MarginLayoutParams;"
 
 /** Hub search has a dedicated 40dp height and the cfX overview layout has an
  * additional 24dp Space. Keep the actual toolbar/content geometry and remove
  * only the search reservation and the audited standalone spacer. */
 private fun compactTabOverview() {
+    suppressPinnedSearchGap()
     val constructor = method(HUB_TOOLBAR, "<init>", "V",
         listOf("Landroid/content/Context;", "Landroid/util/AttributeSet;"))
     val code = checkNotNull(constructor.implementation).instructions
@@ -148,13 +150,38 @@ private fun collapseSettingsSearchViews() {
         if-eq v0, v1, :layout
         invoke-virtual {p0, v1}, $VIEW->setVisibility(I)V
         :layout
+        invoke-virtual {p0}, $VIEW->getMinimumHeight()I
+        move-result v1
+        if-eqz v1, :params
+        const/4 v1, 0x0
+        invoke-virtual {p0, v1}, $VIEW->setMinimumHeight(I)V
+        :params
         invoke-virtual {p0}, $VIEW->getLayoutParams()$PARAMS
         move-result-object v0
         if-eqz v0, :done
+        const/4 v2, 0x0
         iget v1, v0, $PARAMS->height:I
-        if-eqz v1, :done
+        if-eqz v1, :margins
         const/4 v1, 0x0
         iput v1, v0, $PARAMS->height:I
+        const/4 v2, 0x1
+        :margins
+        instance-of v1, v0, $MARGINS
+        if-eqz v1, :apply
+        check-cast v0, $MARGINS
+        iget v1, v0, $MARGINS->topMargin:I
+        if-eqz v1, :bottom
+        const/4 v1, 0x0
+        iput v1, v0, $MARGINS->topMargin:I
+        const/4 v2, 0x1
+        :bottom
+        iget v1, v0, $MARGINS->bottomMargin:I
+        if-eqz v1, :apply
+        const/4 v1, 0x0
+        iput v1, v0, $MARGINS->bottomMargin:I
+        const/4 v2, 0x1
+        :apply
+        if-eqz v2, :done
         invoke-virtual {p0, v0}, $VIEW->setLayoutParams($PARAMS)V
         :done
         return-object p0
@@ -168,6 +195,29 @@ private fun collapseSettingsSearchViews() {
         ImmutableMethodReference(SEARCH, name, args, VIEW)
     ))
     lookup.addInstructions(index + 1, "move-result-object v0\nreturn-object v0")
+
+    // B and K can restore vertical spacing after a successful lookup.
+    // Forward their original call, then collapse only our three view IDs.
+    val resize = method(SEARCH, "B", "V", listOf(VIEW, "Z"))
+    val position = method(SEARCH, "K", "V", listOf(VIEW, "I", "I", "I"))
+    val setterName = "tvgSetSearchLayout"
+    val setterArgs = listOf(VIEW, PARAMS)
+    val setter = MutableMethod(ImmutableMethod(
+        SEARCH, setterName, setterArgs.map { ImmutableMethodParameter(it, emptySet(), null) },
+        "V", 0x000a, emptySet(), emptySet(),
+        ImmutableMethodImplementation(2, listOf(ImmutableInstruction10x(Opcode.RETURN_VOID)), emptyList(), emptyList())
+    ))
+    setter.addInstructions(0, """
+        invoke-virtual {p0, p1}, $VIEW->setLayoutParams($PARAMS)V
+        invoke-static {p0}, $SEARCH->$name($VIEW)$VIEW
+    """.trimIndent())
+    check(clazz.methods.add(setter))
+    val setterRef = ImmutableMethodReference(SEARCH, setterName, setterArgs, "V")
+    for (m in listOf(resize, position)) {
+        val sites = m.invokes(VIEW, "setLayoutParams", "V", listOf(PARAMS))
+        check(sites.size == 1)
+        m.replaceInvoke(sites.single(), setterRef)
+    }
 }
 
 @Suppress("unused")
@@ -266,32 +316,93 @@ val hideSettingsSearch = patch(
 @Suppress("unused")
 val hideSettingsActions = patch(
     name = "Hide settings close and help buttons",
-    description = "Removes the X and Help actions from Brave Settings only. Keeps the back arrow, Android back navigation and tab-card close buttons.",
+    description = "Removes the settings X and Help actions after both menu creation and preparation. Keeps back navigation.",
     default = false
 ) {
     compatibleWith(braveCompatibility)
     dependsOn(nativeExtraction)
     execute {
         val owner = "Lorg/chromium/chrome/browser/settings/BraveSettingsActivity;"
-        val prepare = method(owner, "onPrepareOptionsMenu", "Z", listOf("Landroid/view/Menu;"))
-        check(checkNotNull(prepare.implementation).registerCount == 3 &&
-            (prepare.accessFlags and 8) == 0)
-        // The original override already removes item 0x7f0109bc before
-        // delegating to SettingsActivity. Only remove verified menu IDs.
-        // fKF.xml: 0x7f0103dd (Close), Lh9.xml: 0x7f0107d9 (Help),
-        // _lJ.xml: 0x7f0107d7 (Help & feedback).
-        check(prepare.invokes("Landroid/view/Menu;", "removeItem", "V", listOf("I")).size == 1 &&
-            checkNotNull(prepare.implementation).instructions.any {
-                (it as? NarrowLiteralInstruction)?.narrowLiteral == 0x7f0109bc
-            })
+        val parent = "Lorg/chromium/chrome/browser/settings/SettingsActivity;"
+        val menu = "Landroid/view/Menu;"
+        val inflater = "Landroid/view/MenuInflater;"
         val ids = listOf("0x7f0103dd", "0x7f0107d9", "0x7f0107d7")
         val code = ids.joinToString("\n") { id ->
-            """
-            const v0, "$id"
-            invoke-interface {p1, v0}, Landroid/view/Menu;->removeItem(I)V
-            """.trimIndent().replace("\"", "")
+            "const v0, $id\ninvoke-interface {p1, v0}, $menu->removeItem(I)V"
         }
-        prepare.addInstructions(0, code)
-        println("[Hide settings close and help buttons] Settings-only menu items removed")
+        val create = method(owner, "onCreateOptionsMenu", "Z", listOf(menu))
+        val prepare = method(owner, "onPrepareOptionsMenu", "Z", listOf(menu))
+        // In both callbacks, the return value overwrites p0; p1 remains the
+        // live menu reference. Remove actions after superclass population.
+        for (m in listOf(create, prepare)) {
+            val impl = checkNotNull(m.implementation)
+            val insns = impl.instructions
+            val regs = if (m.name == "onCreateOptionsMenu") 4 else 3
+            check(impl.registerCount == regs && insns.size >= 3)
+            val call = insns[insns.lastIndex - 2] as? FiveRegisterInstruction
+            val ref = (call as? ReferenceInstruction)?.reference as? MethodReference
+            check(call?.opcode == Opcode.INVOKE_SUPER && call.registerD == regs - 1 &&
+                ref?.definingClass == parent && ref.name == m.name &&
+                insns[insns.lastIndex - 1].opcode == Opcode.MOVE_RESULT &&
+                (insns[insns.lastIndex - 1] as OneRegisterInstruction).registerA == regs - 2 &&
+                insns.last().opcode == Opcode.RETURN &&
+                (insns.last() as OneRegisterInstruction).registerA == regs - 2)
+            m.addInstructions(insns.lastIndex, code)
+        }
+
+        // Settings fragments can independently inflate the Brave menu.
+        // Wrap that exact inflate call, preserving the original parameters.
+        val clazz = mutableClassDefBy(owner)
+        val name = "tvgInflateSettingsMenu"
+        val args = listOf(inflater, "I", menu)
+        val helper = MutableMethod(ImmutableMethod(
+            owner, name, args.map { ImmutableMethodParameter(it, emptySet(), null) },
+            "V", 0x0009, emptySet(), emptySet(),
+            ImmutableMethodImplementation(4, listOf(ImmutableInstruction10x(Opcode.RETURN_VOID)), emptyList(), emptyList())
+        ))
+        val removals = ids.joinToString("\n") { id ->
+            "const v0, $id\ninvoke-interface {p2, v0}, $menu->removeItem(I)V"
+        }
+        helper.addInstructionsWithLabels(0, """
+            invoke-virtual {p0, p1, p2}, $inflater->inflate(I$menu)V
+            const v0, 0x7f100007
+            if-ne p1, v0, :done
+            $removals
+            :done
+            return-void
+        """.trimIndent())
+        check(clazz.methods.add(helper))
+        val reference = ImmutableMethodReference(owner, name, args, "V")
+        val fragment = method("Lorg/chromium/chrome/browser/settings/BravePreferenceFragment;",
+            "W3", "V", listOf(menu, inflater))
+        val privacy = method("Lorg/chromium/chrome/browser/privacy/settings/PrivacySettings;",
+            "W3", "V", listOf(menu, inflater))
+        for (m in listOf(create, fragment, privacy)) {
+            val sites = m.invokes(inflater, "inflate", "V", listOf("I", menu))
+            check(sites.size == 1 && checkNotNull(m.implementation).instructions.any {
+                (it as? NarrowLiteralInstruction)?.narrowLiteral == 0x7f100007
+            })
+            m.replaceInvoke(sites.single(), reference)
+        }
+        println("[Hide settings close and help buttons] Post-super and fragment menu filters installed")
     }
+}
+
+/** The supplementary tab strip has a separate search-gap animation.
+ * Suppress its input flag rather than changing general RecyclerView padding. */
+private fun suppressPinnedSearchGap() {
+    val producer = method("Llwj;", "c", "V", listOf("Z", "Z"))
+    val impl = checkNotNull(producer.implementation)
+    check(impl.registerCount == 4 && (producer.accessFlags and 8) == 0)
+    check(impl.instructions.any {
+        val f = (it as? ReferenceInstruction)?.reference as? FieldReference
+        it.opcode == Opcode.IPUT_BOOLEAN && f?.definingClass == "Lobj;" &&
+            f.name == "a" && f.type == "Z"
+    } && impl.instructions.any {
+        val f = (it as? ReferenceInstruction)?.reference as? FieldReference
+        it.opcode == Opcode.SGET_OBJECT && f?.definingClass == "Lpbj;" &&
+            f.name == "t" && f.type == "Libf;"
+    }) { "Tab search gap producer changed" }
+    // p1 controls whether the search gap is reserved; p2 remains intact.
+    producer.addInstructions(0, "const/4 p1, 0x0")
 }

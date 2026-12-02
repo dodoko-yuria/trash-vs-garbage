@@ -104,3 +104,9 @@ not independently prove the managed-policy preference took effect on an
 already joined sync chain. Remaining tab/settings spacing and intermittent
 help-action visibility remain open. No UI patch logic was changed when
 combining the previously existing Obtainium patch into this bundle.
+
+## Remaining Brave UI cleanup
+
+The tab overview search patch now also suppresses the separate supplementary-strip gap producer (`Llwj.c(ZZ)`), preserving the second animation argument. Settings search views have zero minimum height and vertical margins; the original layout updates in `qbh.B/K` are wrapped so they cannot restore those search-specific margins. The close/help patch removes the menu items after superclass creation/preparation and when settings fragments inflate the Brave menu. Selected hide-preference patches also filter the adapter's visible snapshot, retaining original preference objects and composing the filters. Enable Hide disabled settings early to apply this to the four original patches.
+
+Disable built-in translator now includes `brave_translate_feature`. New opt-in **Enable darken websites checkbox** hides `brave_night_mode_enabled_key` and overrides only the Java query for `DarkenWebsitesCheckboxInThemesSetting`. It does not write a persistent brave://flags override or force all web content dark; theme and per-site behavior remain stock. No Sync changes or native binary edits. Actual UI behavior and patch application still require device verification.
