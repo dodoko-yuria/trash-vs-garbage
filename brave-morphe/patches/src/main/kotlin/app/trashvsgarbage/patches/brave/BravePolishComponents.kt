@@ -8,6 +8,7 @@ import app.morphe.patcher.util.proxy.mutableTypes.MutableMethod
 import app.morphe.patcher.util.smali.ExternalLabel
 import com.android.tools.smali.dexlib2.Opcode
 import com.android.tools.smali.dexlib2.builder.instruction.BuilderInstruction11n
+import com.android.tools.smali.dexlib2.builder.instruction.BuilderInstruction35c
 import com.android.tools.smali.dexlib2.iface.instruction.FiveRegisterInstruction
 import com.android.tools.smali.dexlib2.iface.instruction.RegisterRangeInstruction
 import com.android.tools.smali.dexlib2.iface.reference.MethodReference
@@ -55,9 +56,9 @@ internal val disableSettingsTransitions = patch {
         sites.forEach { (i, _) ->
             impl.replaceInstruction(i, BuilderInstruction11n(Opcode.CONST_4, 2, 0))
         }
+        synchronizeSettingsDetailTransaction()
         disableSettingsPaneMotion()
-        finishSettingsPaneMotionBeforeDraw()
-        println("[Settings transitions] Fragment animations cleared; settings pane settles before the next draw")
+        println("[Settings transitions] Fragment animation resources cleared; safe detail transactions flushed before zero-duration pane opening")
     }
 }
 
@@ -217,65 +218,112 @@ private fun disableSettingsPaneMotion() {
 }
 
 
-/** The original SlidingPaneLayout.s(float) makes obscured children visible
- * after starting the drag helper, then requests the next animation frame.
- * For the settings pane only, apply the zero-duration scroll at that point,
- * after visibility restoration, before requesting a redraw.
- * Keep the original computeScroll path (position callbacks and queued idle
- * completion); do not abort the scroller externally or change its drag state. */
-private fun finishSettingsPaneMotionBeforeDraw() {
+/** The audited 1.100.59 Q4() commits the detail replacement, then
+ * calls child FragmentManager.F() only if the host fragment is resumed,
+ * then opens the pane. With zero-duration scrolling this can reveal the
+ * previous detail. Allow that existing flush when its manager can execute
+ * safely, including a not-yet-resumed host with a live child manager.
+ * Preserve the original transaction, back stack and normal frame scheduling.
+ */
+private fun synchronizeSettingsDetailTransaction() {
+    val owner = "Lorg/chromium/chrome/browser/settings/MultiColumnSettings;"
+    val fragment = "Lzv7;"
+    val manager = "Lix7;"
+    val host = "Ldw7;"
+    val tx = "Lt61;"
     val pane = "Luwh;"
-    val view = "Landroid/view/View;"
-    val target = method(pane, "s", "Z", listOf("F"))
+    val target = method(owner, "Q4", "V", listOf(fragment, "Z", "Ljava/lang/String;"))
     val impl = checkNotNull(target.implementation)
-    check(impl.registerCount == 8 && (target.accessFlags and 8) == 0) {
-        "Sliding pane programmatic settle signature changed"
-    }
-    val sites = target.invokes(view, "postInvalidateOnAnimation", "V", emptyList())
-    val visibility = target.invokes(view, "setVisibility", "V", listOf("I"))
-    val settle = target.invokes("Lltl;", "k", "Z", listOf("I", "I", "I", "I"))
-    check(sites.size == 1 && visibility.size == 1 && settle.size == 1 &&
-        settle.single() < visibility.single() && visibility.single() < sites.single()) {
-        "Settings pane settle/visibility/invalidation sequence changed"
-    }
-    val i = sites.single()
     val insns = impl.instructions
-    val call = insns[i] as? FiveRegisterInstruction
-    check(insns[i].opcode == Opcode.INVOKE_VIRTUAL && call?.registerCount == 1 &&
-        call.registerC == 6 && i + 2 < insns.size &&
-        insns[i + 1].opcode == Opcode.CONST_4 && insns[i + 2].opcode == Opcode.RETURN) {
-        "Sliding pane redraw call changed"
+    val gate = target.invokes(fragment, "P3", "Z", emptyList())
+    val commit = target.invokes(tx, "f", "V", emptyList())
+    val flush = target.invokes(manager, "F", "V", emptyList())
+    val open = target.invokes(pane, "n", "V", emptyList())
+    val child = target.invokes(fragment, "y3", manager, emptyList())
+    check(impl.registerCount == 8 && gate.size == 1 && commit.size == 1 &&
+        flush.size == 1 && open.size == 1 && child.size == 2) {
+        "Settings detail transaction fingerprint changed"
     }
-    val compute = method(pane, "computeScroll", "V", emptyList())
-    check((compute.accessFlags and 8) == 0 &&
-        compute.invokes("Lltl;", "h", "Z", emptyList()).size == 1) {
-        "Sliding pane computeScroll path changed"
+    val i = gate.single()
+    val f = flush.single()
+    check(child.last() < commit.single() && commit.single() + 1 == i &&
+        i + 3 == f && f < open.single() &&
+        insns[i].opcode == Opcode.INVOKE_VIRTUAL &&
+        (insns[i] as? FiveRegisterInstruction)?.registerC == 4 &&
+        insns[i + 1].opcode == Opcode.MOVE_RESULT &&
+        (insns[i + 1] as? OneRegisterInstruction)?.registerA == 6 &&
+        insns[i + 2].opcode == Opcode.IF_EQZ &&
+        (insns[i + 2] as? OneRegisterInstruction)?.registerA == 6 &&
+        insns[f].opcode == Opcode.INVOKE_VIRTUAL &&
+        (insns[f] as? FiveRegisterInstruction)?.registerC == 0 &&
+        insns[child.last() + 1].opcode == Opcode.MOVE_RESULT_OBJECT &&
+        (insns[child.last() + 1] as? OneRegisterInstruction)?.registerA == 0) {
+        "Settings commit/flush/open registers changed"
     }
-    val clazz = mutableClassDefBy(pane)
-    val name = "tvgFinishSettingsScroll"
-    val args = listOf(view)
+    val managerClass = mutableClassDefBy(manager)
+    val hostClass = mutableClassDefBy(host)
+    val requiredFields = mapOf("b" to "Z", "x" to host, "K" to "Z", "h" to tx)
+    check(requiredFields.all { (name, type) ->
+        managerClass.fields.any { it.name == name && it.type == type && (it.accessFlags and 1) != 0 }
+    } && hostClass.fields.any {
+        it.name == "w" && it.type == "Landroid/os/Handler;" && (it.accessFlags and 1) != 0
+    }) { "Fragment manager safety fields changed" }
+    val flushMethod = method(manager, "F", "V", emptyList())
+    check(flushMethod.invokes(manager, "C", "Z", listOf("Z")).size == 1 &&
+        flushMethod.invokes(manager, "I", "V", emptyList()).size == 1)
+    val guardMethod = method(manager, "B", "V", listOf("Z"))
+    check(guardMethod.invokes(manager, "U", "Z", emptyList()).size == 1)
+    val savedMethod = method(manager, "U", "Z", emptyList())
+    check((savedMethod.accessFlags and 1) != 0)
+    val clazz = mutableClassDefBy(owner)
+    val name = "tvgCanFlushDetail"
+    val args = listOf(manager)
     check(clazz.methods.none { it.name == name })
     val helper = MutableMethod(ImmutableMethod(
-        pane, name, args.map { ImmutableMethodParameter(it, emptySet(), null) },
-        "V", 0x000a, emptySet(), emptySet(),
-        ImmutableMethodImplementation(3, listOf(
-            com.android.tools.smali.dexlib2.immutable.instruction.ImmutableInstruction10x(Opcode.RETURN_VOID)
+        owner, name, args.map { ImmutableMethodParameter(it, emptySet(), null) },
+        "Z", 0x000a, emptySet(), emptySet(),
+        ImmutableMethodImplementation(4, listOf(
+            ImmutableInstruction11n(Opcode.CONST_4, 0, 0),
+            ImmutableInstruction11x(Opcode.RETURN, 0)
         ), emptyList(), emptyList())
     ))
     helper.addInstructionsWithLabels(0, """
-        instance-of v0, p0, $pane
-        if-eqz v0, :redraw
-        const v1, 0x7f010c71
-        invoke-virtual {p0, v1}, $view->findViewById(I)$view
+        if-eqz p0, :defer
+        iget-boolean v0, p0, $manager->b:Z
+        if-nez v0, :defer
+        iget-object v0, p0, $manager->x:$host
+        if-eqz v0, :defer
+        iget-boolean v1, p0, $manager->K:Z
+        if-nez v1, :defer
+        iget-object v1, p0, $manager->h:$tx
+        if-nez v1, :defer
+        invoke-virtual {p0}, $manager->U()Z
+        move-result v1
+        if-nez v1, :defer
+        iget-object v0, v0, $host->w:Landroid/os/Handler;
+        if-eqz v0, :defer
+        invoke-virtual {v0}, Landroid/os/Handler;->getLooper()Landroid/os/Looper;
         move-result-object v0
-        if-eqz v0, :redraw
-        move-object v0, p0
-        check-cast v0, $pane
-        invoke-virtual {v0}, $pane->computeScroll()V
-        :redraw
-        invoke-virtual {p0}, $view->postInvalidateOnAnimation()V
-        return-void
+        invoke-static {}, Landroid/os/Looper;->myLooper()Landroid/os/Looper;
+        move-result-object v1
+        if-ne v0, v1, :defer
+        const-string v0, "TVG_Settings"
+        const-string v1, "Flush detail before pane open"
+        invoke-static {v0, v1}, Landroid/util/Log;->d(Ljava/lang/String;Ljava/lang/String;)I
+        const/4 v0, 0x1
+        return v0
+        :defer
+        const-string v0, "TVG_Settings"
+        const-string v1, "Keep queued detail transaction"
+        invoke-static {v0, v1}, Landroid/util/Log;->d(Ljava/lang/String;Ljava/lang/String;)I
+        const/4 v0, 0x0
+        return v0
     """.trimIndent())
     check(clazz.methods.add(helper))
-    target.replaceInvoke(i, ImmutableMethodReference(pane, name, args, "V"))
+    // v0 is the already-resolved child manager; v6 remains the boolean
+    // consumed by the existing branch. Do not change any back stack operation.
+    impl.replaceInstruction(i, BuilderInstruction35c(
+        Opcode.INVOKE_STATIC, 1, 0, 0, 0, 0, 0,
+        ImmutableMethodReference(owner, name, args, "Z")
+    ))
 }
