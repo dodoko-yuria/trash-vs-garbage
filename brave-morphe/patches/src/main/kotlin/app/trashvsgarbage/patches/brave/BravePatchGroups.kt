@@ -91,7 +91,7 @@ val hideInProductTips = patch(
 @Suppress("unused")
 val replaceClawButton = patch(
     name = "Replace Claw button",
-    description = "Replaces the claws icon with the stock trash drawable; retains its action.",
+    description = "Replaces the claws icon in the tab overview and Shred site data menu with the stock trash drawable; retains both actions.",
     default = false
 ) {
     compatibleWith(braveCompatibility)

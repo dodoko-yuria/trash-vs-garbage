@@ -9,6 +9,7 @@ import app.morphe.patcher.util.smali.ExternalLabel
 import com.android.tools.smali.dexlib2.Opcode
 import com.android.tools.smali.dexlib2.builder.instruction.BuilderInstruction11n
 import com.android.tools.smali.dexlib2.builder.instruction.BuilderInstruction35c
+import com.android.tools.smali.dexlib2.builder.instruction.BuilderInstruction31i
 import com.android.tools.smali.dexlib2.iface.instruction.FiveRegisterInstruction
 import com.android.tools.smali.dexlib2.iface.instruction.RegisterRangeInstruction
 import com.android.tools.smali.dexlib2.iface.reference.MethodReference
@@ -147,7 +148,8 @@ internal val useTrashTabIcon = patch {
         """.trimIndent())
         check(clazz.methods.add(helper))
         target.replaceInvoke(sites.single(), ImmutableMethodReference(owner, name, args, view))
-        println("[Trash tab icon] Stock delete drawable substituted")
+        replaceSiteDataMenuIcon()
+        println("[Replace Claw button] Stock delete drawable substituted in tab overview and browser menu")
     }
 }
 
@@ -326,4 +328,43 @@ private fun synchronizeSettingsDetailTransaction() {
         Opcode.INVOKE_STATIC, 1, 0, 0, 0, 0, 0,
         ImmutableMethodReference(owner, name, args, "Z")
     ))
+}
+
+
+/** jp2.f creates the Shred site data menu row with the claw drawable.
+ * Only replace its icon literal, retaining the action ID, title, tint,
+ * feature gating and position. The customization preference is untouched. */
+private fun replaceSiteDataMenuIcon() {
+    val target = method("Ljp2;", "f", "Luya;", emptyList(),
+        "customizable_brave_menu_item_id_")
+    val impl = checkNotNull(target.implementation)
+    val insns = impl.instructions
+    check(impl.registerCount == 41) { "Browser menu register layout changed" }
+    val sites = insns.mapIndexedNotNull { i, op ->
+        if (op.opcode != Opcode.CONST ||
+            (op as? NarrowLiteralInstruction)?.narrowLiteral != 0x7f09069b ||
+            i + 6 >= insns.size) return@mapIndexedNotNull null
+        val id = insns[i + 4]
+        val title = insns[i + 5]
+        val create = insns[i + 6]
+        val ref = (create as? ReferenceInstruction)?.reference as? MethodReference
+        val range = create as? RegisterRangeInstruction
+        i.takeIf {
+            (op as OneRegisterInstruction).registerA == 16 &&
+                id.opcode == Opcode.CONST &&
+                (id as? NarrowLiteralInstruction)?.narrowLiteral == 0x7f01029b &&
+                (id as OneRegisterInstruction).registerA == 14 &&
+                title.opcode == Opcode.CONST &&
+                (title as? NarrowLiteralInstruction)?.narrowLiteral == 0x7f1406c5 &&
+                create.opcode == Opcode.INVOKE_STATIC_RANGE &&
+                ref?.definingClass == "Lva0;" && ref.name == "l" &&
+                ref.returnType == "Lorg/chromium/ui/modelutil/PropertyModel;" &&
+                ref.parameterTypes.map { it.toString() } ==
+                    listOf("Landroid/content/Context;", "Lsa0;", "I", "I", "I", "Z") &&
+                range?.startRegister == 12 && range.registerCount == 6
+        }
+    }
+    check(sites.size == 1) { "Site data menu icon fingerprint changed" }
+    impl.replaceInstruction(sites.single(), BuilderInstruction31i(
+        Opcode.CONST, 16, 0x7f0904cd))
 }

@@ -9,6 +9,8 @@ import app.morphe.patcher.util.proxy.mutableTypes.MutableMethod
 import app.morphe.patcher.util.smali.ExternalLabel
 import com.android.tools.smali.dexlib2.Opcode
 import com.android.tools.smali.dexlib2.builder.instruction.BuilderInstruction35c
+import com.android.tools.smali.dexlib2.builder.instruction.BuilderInstruction22t
+import com.android.tools.smali.dexlib2.iface.instruction.OffsetInstruction
 import com.android.tools.smali.dexlib2.iface.instruction.TwoRegisterInstruction
 import com.android.tools.smali.dexlib2.iface.reference.FieldReference
 import com.android.tools.smali.dexlib2.iface.instruction.FiveRegisterInstruction
@@ -318,7 +320,7 @@ val hideSearch = patch(
 @Suppress("unused")
 val hideSettingsButtons = patch(
     name = "Hide settings button",
-    description = "Independently hides the close (X) and help (?) buttons inside Brave settings; keeps back navigation.",
+    description = "Independently hides the close (X) and help (?) buttons in settings and the Customize menu shortcut in the browser menu. Keeps back navigation and menu customization in Appearance.",
     default = false
 ) {
     compatibleWith(braveCompatibility)
@@ -331,7 +333,12 @@ val hideSettingsButtons = patch(
         key = "hideHelpButton", default = true, title = "Hide help button",
         description = "Hide help and feedback actions in browser settings."
     )
+    val hideCustomize by booleanOption(
+        key = "hideCustomizeMenu", default = true, title = "Hide customize menu",
+        description = "Hide the Customize menu shortcut in the browser overflow menu only; keep it in Appearance."
+    )
     execute {
+        if (hideCustomize == true) hideCustomizeMenuShortcut()
         val owner = "Lorg/chromium/chrome/browser/settings/BraveSettingsActivity;"
         val parent = "Lorg/chromium/chrome/browser/settings/SettingsActivity;"
         val menu = "Landroid/view/Menu;"
@@ -487,4 +494,52 @@ private fun hideDynamicPrivacyHelp(target: MutableMethod) {
     """.trimIndent())
     check(clazz.methods.add(helper))
     target.replaceInvoke(sites.single(), ImmutableMethodReference(owner, name, allArgs, item))
+}
+
+
+/** jp2.f builds the visible browser overflow menu. The final customization
+ * filter exempts the Customize menu action (0x7f010288) from filtering.
+ * Redirect that single exemption to the existing Iterator.remove branch.
+ * No preference key, customize activity, or saved menu order is edited. */
+private fun hideCustomizeMenuShortcut() {
+    val target = method("Ljp2;", "f", "Luya;", emptyList(),
+        "customizable_brave_menu_item_id_")
+    val impl = checkNotNull(target.implementation)
+    val insns = impl.instructions
+    check(impl.registerCount == 41) { "Browser menu register layout changed" }
+    val sites = insns.mapIndexedNotNull { i, op ->
+        if (op.opcode != Opcode.CONST || i + 1 >= insns.size ||
+            (op as? NarrowLiteralInstruction)?.narrowLiteral != 0x7f010288) {
+            return@mapIndexedNotNull null
+        }
+        val branch = insns[i + 1] as? TwoRegisterInstruction
+        i.takeIf { (op as OneRegisterInstruction).registerA == 6 &&
+            insns[i + 1].opcode == Opcode.IF_EQ &&
+            branch?.registerA == 6 && branch.registerB == 4 }
+    }
+    check(sites.size == 1) { "Customize menu exemption changed" }
+    val i = sites.single() + 1
+    val removes = target.invokes("Ljava/util/Iterator;", "remove", "V", emptyList())
+        .filter { it > i && it - i <= 30 }
+    check(removes.size == 1) { "Browser menu removal branch changed" }
+    val remove = removes.single()
+    val call = insns[remove] as FiveRegisterInstruction
+    check(insns[remove].opcode == Opcode.INVOKE_INTERFACE &&
+        call.registerCount == 1 && call.registerC == 2 &&
+        remove > 0 && remove + 1 < insns.size &&
+        insns[remove - 1].opcode == Opcode.IF_NEZ &&
+        (insns[remove - 1] as OneRegisterInstruction).registerA == 15 &&
+        insns[remove + 1].opcode == Opcode.GOTO) {
+        "Browser menu iterator removal registers changed"
+    }
+    // Both branches previously skipped to the same loop continuation.
+    val addresses = IntArray(insns.size + 1)
+    for (j in insns.indices) addresses[j + 1] = addresses[j] + insns[j].codeUnits
+    check(addresses[i] + (insns[i] as OffsetInstruction).codeOffset ==
+        addresses[remove + 1] &&
+        addresses[remove - 1] + (insns[remove - 1] as OffsetInstruction).codeOffset ==
+        addresses[remove + 1]) { "Browser menu loop continuation changed" }
+    impl.replaceInstruction(i, BuilderInstruction22t(
+        Opcode.IF_EQ, 6, 4, impl.newLabelForIndex(remove)))
+    println("[Hide customize menu] Overflow shortcut removed; Appearance entry preserved")
 }
