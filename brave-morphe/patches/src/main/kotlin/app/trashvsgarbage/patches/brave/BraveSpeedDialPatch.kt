@@ -13,6 +13,9 @@ import com.android.tools.smali.dexlib2.immutable.instruction.ImmutableInstructio
 import com.android.tools.smali.dexlib2.Opcode
 import com.android.tools.smali.dexlib2.builder.instruction.BuilderInstruction10x
 import com.android.tools.smali.dexlib2.builder.instruction.BuilderInstruction11n
+import com.android.tools.smali.dexlib2.builder.instruction.BuilderInstruction35c
+import com.android.tools.smali.dexlib2.iface.instruction.FiveRegisterInstruction
+import com.android.tools.smali.dexlib2.iface.reference.MethodReference
 import com.android.tools.smali.dexlib2.iface.instruction.NarrowLiteralInstruction
 import com.android.tools.smali.dexlib2.iface.instruction.OneRegisterInstruction
 import com.android.tools.smali.dexlib2.iface.instruction.ReferenceInstruction
@@ -24,7 +27,7 @@ import com.android.tools.smali.dexlib2.iface.reference.FieldReference
 @Suppress("unused")
 val improveSpeedDial = patch(
     name = "Improve Speed Dial",
-    description = "Removes the new-tab shortcuts' outer and leading tile margins, and reduces only the Add icon to 60%. Keeps tile spacing and behavior.",
+    description = "Removes the new-tab shortcuts' outer and leading tile margins at inflation and adapter binding, and reduces only the Add icon to 60%. Keeps tile spacing and behavior.",
     default = false
 ) {
     compatibleWith(braveCompatibility)
@@ -116,21 +119,49 @@ val improveSpeedDial = patch(
         check(clazz.methods.add(helper))
         target.addInstructions(store + 1, "invoke-static {v1}, $ntp->$name($group)V")
 
-        // Reapply only when layout params have actually changed. At entry,
-        // p0 is a live NTP receiver (v6) and v0 is not yet initialized.
-        val measure = method(ntp, "onMeasure", "V", listOf("I", "I"))
-        val measureImpl = checkNotNull(measure.implementation)
-        check(measureImpl.registerCount == 9 &&
-            (measure.accessFlags and 8) == 0 &&
-            measureImpl.instructions.first().opcode == Opcode.IGET_OBJECT &&
-            (measureImpl.instructions.first() as TwoRegisterInstruction).registerA == 0 &&
-            (measureImpl.instructions.first() as TwoRegisterInstruction).registerB == 6) {
-            "Brave NTP measurement signature changed"
+        // The news/NTP RecyclerView adapter reuses the actual top-sites
+        // scroll view (field Lah2.z, populated from BraveNewTabPageLayout.x).
+        // On every bind of its holder it creates fresh LinearLayout.LayoutParams
+        // and calls setMargins(px16, px16, px16, 0), overwriting the inflated
+        // margins. Fix that writer rather than requesting layout from onMeasure.
+        val adapter = "Lah2;"
+        val bind = method(adapter, "t", "V", listOf("Lwtf;", "I"))
+        val bindImpl = checkNotNull(bind.implementation)
+        val bindInsns = bindImpl.instructions
+        check(bindImpl.registerCount == 20 &&
+            (bind.accessFlags and 8) == 0 &&
+            bindInsns.any {
+                val field = (it as? ReferenceInstruction)?.reference as? FieldReference
+                val regs = it as? TwoRegisterInstruction
+                it.opcode == Opcode.IGET_OBJECT && field?.definingClass == adapter &&
+                    field.name == "z" && field.type == view &&
+                    regs?.registerA == 3 && regs.registerB == 0
+            }) { "NTP top-sites adapter signature changed" }
+        val marginCalls = bind.invokes(margin, "setMargins", "V", List(4) { "I" })
+        val site = marginCalls.single { i ->
+            val call = bindInsns[i] as FiveRegisterInstruction
+            val next = bindInsns.getOrNull(i + 1) as? FiveRegisterInstruction
+            val nextRef = (next as? ReferenceInstruction)?.reference as? MethodReference
+            call.registerCount == 5 && call.registerC == 2 &&
+                call.registerD == 4 && call.registerE == 4 &&
+                call.registerF == 4 && call.registerG == 11 &&
+                next?.opcode == Opcode.INVOKE_VIRTUAL && next.registerCount == 2 &&
+                next.registerC == 3 && next.registerD == 2 &&
+                nextRef?.definingClass == view && nextRef.name == "setLayoutParams" &&
+                nextRef.parameterTypes.map { it.toString() } == listOf(params)
         }
-        measure.addInstructions(0, """
-            iget-object v0, p0, $ntp->x:$group
-            invoke-static {v0}, $ntp->$name($group)V
-        """.trimIndent())
+        // v11 is the original zero (bottom margin); use it also for left/right.
+        // Leave the original top margin (v4), width, height and receiver intact.
+        check(bindInsns.take(12).any {
+            it.opcode == Opcode.CONST_4 &&
+                (it as? OneRegisterInstruction)?.registerA == 11 &&
+                (it as? NarrowLiteralInstruction)?.narrowLiteral == 0
+        }) { "NTP adapter zero register changed" }
+        val original = bindInsns[site] as ReferenceInstruction
+        bindImpl.replaceInstruction(site, BuilderInstruction35c(
+            Opcode.INVOKE_VIRTUAL, 5, 2, 11, 4, 11, 11, original.reference
+        ))
+        println("[Improve Speed Dial] Top-sites adapter horizontal margin source removed")
 
         // The mediator publishes leading and trailing tile margins after
         // inflation. q5c.b applies the first child's start and last child's
