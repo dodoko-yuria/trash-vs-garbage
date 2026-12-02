@@ -8,6 +8,7 @@ import app.morphe.patcher.util.proxy.mutableTypes.MutableMethod
 import app.morphe.patcher.util.smali.ExternalLabel
 import com.android.tools.smali.dexlib2.Opcode
 import com.android.tools.smali.dexlib2.builder.instruction.BuilderInstruction11n
+import com.android.tools.smali.dexlib2.builder.instruction.BuilderInstruction10x
 import com.android.tools.smali.dexlib2.builder.instruction.BuilderInstruction35c
 import com.android.tools.smali.dexlib2.builder.instruction.BuilderInstruction31i
 import com.android.tools.smali.dexlib2.iface.instruction.FiveRegisterInstruction
@@ -57,9 +58,9 @@ internal val disableSettingsTransitions = patch {
         sites.forEach { (i, _) ->
             impl.replaceInstruction(i, BuilderInstruction11n(Opcode.CONST_4, 2, 0))
         }
-        synchronizeSettingsDetailTransaction()
+        synchronizeSettingsHeaderTransaction()
         disableSettingsPaneMotion()
-        println("[Settings transitions] Fragment animation resources cleared; safe detail transactions flushed before zero-duration pane opening")
+        println("[Settings transitions] Header transaction committed before zero-duration pane opening; stock Q4 restored")
     }
 }
 
@@ -220,47 +221,49 @@ private fun disableSettingsPaneMotion() {
 }
 
 
-/** The audited 1.100.59 Q4() commits the detail replacement, then
- * calls child FragmentManager.F() only if the host fragment is resumed,
- * then opens the pane. With zero-duration scrolling this can reveal the
- * previous detail. Allow that existing flush when its manager can execute
- * safely, including a not-yet-resumed host with a live child manager.
- * Preserve the original transaction, back stack and normal frame scheduling.
+/** The preference header callback (Lu0f.t0) opens its detail pane BEFORE
+ * queuing the replacement transaction. With the 0ms settings scroller
+ * this reveals the old detail under the main Settings title. Q4 is not
+ * the ordinary header click path. Keep the two original operations, but
+ * commit and safely flush before opening this particular settings pane.
+ * Other users of PreferenceHeaderFragmentCompat keep their original order.
  */
-private fun synchronizeSettingsDetailTransaction() {
-    val owner = "Lorg/chromium/chrome/browser/settings/MultiColumnSettings;"
+private fun synchronizeSettingsHeaderTransaction() {
+    val owner = "Lu0f;"
     val fragment = "Lzv7;"
     val manager = "Lix7;"
     val host = "Ldw7;"
     val tx = "Lt61;"
     val pane = "Luwh;"
-    val target = method(owner, "Q4", "V", listOf(fragment, "Z", "Ljava/lang/String;"))
+    val view = "Landroid/view/View;"
+    val target = method(owner, "t0", "Z",
+        listOf("Lj0f;", PREF))
     val impl = checkNotNull(target.implementation)
     val insns = impl.instructions
-    val gate = target.invokes(fragment, "P3", "Z", emptyList())
-    val commit = target.invokes(tx, "f", "V", emptyList())
-    val flush = target.invokes(manager, "F", "V", emptyList())
-    val open = target.invokes(pane, "n", "V", emptyList())
-    val child = target.invokes(fragment, "y3", manager, emptyList())
-    check(impl.registerCount == 8 && gate.size == 1 && commit.size == 1 &&
-        flush.size == 1 && open.size == 1 && child.size == 2) {
-        "Settings detail transaction fingerprint changed"
+    val opens = target.invokes(pane, "n", "V", emptyList())
+    val commits = target.invokes(tx, "f", "V", emptyList())
+    val replacements = target.invokes(tx, "k", "V", listOf("I", fragment, "Ljava/lang/String;"))
+    val headerId = insns.any { it.opcode == Opcode.CONST &&
+        (it as? NarrowLiteralInstruction)?.narrowLiteral == 0x7f010c72 }
+    val detailId = insns.any { it.opcode == Opcode.CONST &&
+        (it as? NarrowLiteralInstruction)?.narrowLiteral == 0x7f010c70 }
+    check(impl.registerCount == 10 && opens.size == 1 && commits.size == 2 &&
+        replacements.size == 2 && headerId && detailId) {
+        "Settings header navigation fingerprint changed"
     }
-    val i = gate.single()
-    val f = flush.single()
-    check(child.last() < commit.single() && commit.single() + 1 == i &&
-        i + 3 == f && f < open.single() &&
+    val i = opens.single()
+    val commit = commits.first()
+    val openCall = insns[i] as FiveRegisterInstruction
+    val commitCall = insns[commit] as FiveRegisterInstruction
+    check(commit == i + 1 && replacements.first() < i &&
+        commits.last() > replacements.last() && replacements.last() > commit &&
         insns[i].opcode == Opcode.INVOKE_VIRTUAL &&
-        (insns[i] as? FiveRegisterInstruction)?.registerC == 4 &&
-        insns[i + 1].opcode == Opcode.MOVE_RESULT &&
-        (insns[i + 1] as? OneRegisterInstruction)?.registerA == 6 &&
-        insns[i + 2].opcode == Opcode.IF_EQZ &&
-        (insns[i + 2] as? OneRegisterInstruction)?.registerA == 6 &&
-        insns[f].opcode == Opcode.INVOKE_VIRTUAL &&
-        (insns[f] as? FiveRegisterInstruction)?.registerC == 0 &&
-        insns[child.last() + 1].opcode == Opcode.MOVE_RESULT_OBJECT &&
-        (insns[child.last() + 1] as? OneRegisterInstruction)?.registerA == 0) {
-        "Settings commit/flush/open registers changed"
+        openCall.registerCount == 1 && openCall.registerC == 7 &&
+        insns[commit].opcode == Opcode.INVOKE_VIRTUAL &&
+        commitCall.registerCount == 1 && commitCall.registerC == 0 &&
+        insns[i - 1].opcode == Opcode.CHECK_CAST &&
+        (insns[i - 1] as OneRegisterInstruction).registerA == 7) {
+        "Settings header open/commit registers changed"
     }
     val managerClass = mutableClassDefBy(manager)
     val hostClass = mutableClassDefBy(host)
@@ -269,67 +272,80 @@ private fun synchronizeSettingsDetailTransaction() {
         managerClass.fields.any { it.name == name && it.type == type && (it.accessFlags and 1) != 0 }
     } && hostClass.fields.any {
         it.name == "w" && it.type == "Landroid/os/Handler;" && (it.accessFlags and 1) != 0
-    }) { "Fragment manager safety fields changed" }
+    } && mutableClassDefBy(tx).fields.any {
+        it.name == "r" && it.type == manager && (it.accessFlags and 1) != 0
+    }) { "Settings fragment manager safety fields changed" }
     val flushMethod = method(manager, "F", "V", emptyList())
-    check(flushMethod.invokes(manager, "C", "Z", listOf("Z")).size == 1 &&
+    check((flushMethod.accessFlags and 1) != 0 &&
+        flushMethod.invokes(manager, "C", "Z", listOf("Z")).size == 1 &&
         flushMethod.invokes(manager, "I", "V", emptyList()).size == 1)
     val guardMethod = method(manager, "B", "V", listOf("Z"))
     check(guardMethod.invokes(manager, "U", "Z", emptyList()).size == 1)
-    val savedMethod = method(manager, "U", "Z", emptyList())
-    check((savedMethod.accessFlags and 1) != 0)
+    check((method(manager, "U", "Z", emptyList()).accessFlags and 1) != 0)
     val clazz = mutableClassDefBy(owner)
-    val name = "tvgCanFlushDetail"
-    val args = listOf(manager)
+    val name = "tvgCommitHeaderBeforeOpen"
+    val args = listOf(tx, pane)
     check(clazz.methods.none { it.name == name })
     val helper = MutableMethod(ImmutableMethod(
         owner, name, args.map { ImmutableMethodParameter(it, emptySet(), null) },
-        "Z", 0x000a, emptySet(), emptySet(),
-        ImmutableMethodImplementation(4, listOf(
-            ImmutableInstruction11n(Opcode.CONST_4, 0, 0),
-            ImmutableInstruction11x(Opcode.RETURN, 0)
+        "V", 0x000a, emptySet(), emptySet(),
+        ImmutableMethodImplementation(6, listOf(
+            com.android.tools.smali.dexlib2.immutable.instruction.ImmutableInstruction10x(Opcode.RETURN_VOID)
         ), emptyList(), emptyList())
     ))
     helper.addInstructionsWithLabels(0, """
-        if-eqz p0, :defer
-        iget-boolean v0, p0, $manager->b:Z
-        if-nez v0, :defer
-        iget-object v0, p0, $manager->x:$host
-        if-eqz v0, :defer
-        iget-boolean v1, p0, $manager->K:Z
-        if-nez v1, :defer
-        iget-object v1, p0, $manager->h:$tx
-        if-nez v1, :defer
-        invoke-virtual {p0}, $manager->U()Z
-        move-result v1
-        if-nez v1, :defer
-        iget-object v0, v0, $host->w:Landroid/os/Handler;
-        if-eqz v0, :defer
-        invoke-virtual {v0}, Landroid/os/Handler;->getLooper()Landroid/os/Looper;
+        const v0, 0x7f010c71
+        invoke-virtual {p1, v0}, $view->findViewById(I)$view
         move-result-object v0
-        invoke-static {}, Landroid/os/Looper;->myLooper()Landroid/os/Looper;
+        if-eqz v0, :stock
+        invoke-virtual {p0}, $tx->f()V
+        iget-object v0, p0, $tx->r:$manager
+        if-eqz v0, :defer
+        iget-boolean v1, v0, $manager->b:Z
+        if-nez v1, :defer
+        iget-object v1, v0, $manager->x:$host
+        if-eqz v1, :defer
+        iget-boolean v2, v0, $manager->K:Z
+        if-nez v2, :defer
+        iget-object v2, v0, $manager->h:$tx
+        if-nez v2, :defer
+        invoke-virtual {v0}, $manager->U()Z
+        move-result v2
+        if-nez v2, :defer
+        iget-object v1, v1, $host->w:Landroid/os/Handler;
+        if-eqz v1, :defer
+        invoke-virtual {v1}, Landroid/os/Handler;->getLooper()Landroid/os/Looper;
         move-result-object v1
-        if-ne v0, v1, :defer
-        const-string v0, "TVG_Settings"
-        const-string v1, "Flush detail before pane open"
-        invoke-static {v0, v1}, Landroid/util/Log;->d(Ljava/lang/String;Ljava/lang/String;)I
-        const/4 v0, 0x1
-        return v0
+        invoke-static {}, Landroid/os/Looper;->myLooper()Landroid/os/Looper;
+        move-result-object v2
+        if-ne v1, v2, :defer
+        invoke-virtual {v0}, $manager->F()V
+        const-string v1, "TVG_Settings"
+        const-string v2, "Header transaction executed before pane open"
+        invoke-static {v1, v2}, Landroid/util/Log;->d(Ljava/lang/String;Ljava/lang/String;)I
+        goto :open
         :defer
-        const-string v0, "TVG_Settings"
-        const-string v1, "Keep queued detail transaction"
-        invoke-static {v0, v1}, Landroid/util/Log;->d(Ljava/lang/String;Ljava/lang/String;)I
-        const/4 v0, 0x0
-        return v0
+        const-string v1, "TVG_Settings"
+        const-string v2, "Header transaction queued; unsafe to flush"
+        invoke-static {v1, v2}, Landroid/util/Log;->d(Ljava/lang/String;Ljava/lang/String;)I
+        :open
+        invoke-virtual {p1}, $pane->n()V
+        return-void
+        :stock
+        invoke-virtual {p1}, $pane->n()V
+        invoke-virtual {p0}, $tx->f()V
+        return-void
     """.trimIndent())
     check(clazz.methods.add(helper))
-    // v0 is the already-resolved child manager; v6 remains the boolean
-    // consumed by the existing branch. Do not change any back stack operation.
-    impl.replaceInstruction(i, BuilderInstruction35c(
-        Opcode.INVOKE_STATIC, 1, 0, 0, 0, 0, 0,
-        ImmutableMethodReference(owner, name, args, "Z")
+    // The audited header branch holds the transaction in v0 and the pane
+    // in v7. Replace both calls with one wrapper, preserving all other
+    // navigation branches and the original transaction/back-stack contents.
+    impl.replaceInstruction(i, BuilderInstruction10x(Opcode.NOP))
+    impl.replaceInstruction(commit, BuilderInstruction35c(
+        Opcode.INVOKE_STATIC, 2, 0, 7, 0, 0, 0,
+        ImmutableMethodReference(owner, name, args, "V")
     ))
 }
-
 
 /** jp2.f creates the Shred site data menu row with the claw drawable.
  * Only replace its icon literal, retaining the action ID, title, tint,
