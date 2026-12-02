@@ -2,6 +2,14 @@ package app.trashvsgarbage.patches.brave
 
 import app.morphe.patcher.extensions.InstructionExtensions.addInstructions
 import app.morphe.patcher.patch.patch
+import app.morphe.patcher.patch.mutableClassDefBy
+import app.morphe.patcher.extensions.InstructionExtensions.addInstructionsWithLabels
+import app.morphe.patcher.util.proxy.mutableTypes.MutableMethod
+import com.android.tools.smali.dexlib2.iface.instruction.TwoRegisterInstruction
+import com.android.tools.smali.dexlib2.immutable.ImmutableMethod
+import com.android.tools.smali.dexlib2.immutable.ImmutableMethodParameter
+import com.android.tools.smali.dexlib2.immutable.ImmutableMethodImplementation
+import com.android.tools.smali.dexlib2.immutable.instruction.ImmutableInstruction10x
 import com.android.tools.smali.dexlib2.Opcode
 import com.android.tools.smali.dexlib2.builder.instruction.BuilderInstruction10x
 import com.android.tools.smali.dexlib2.iface.instruction.NarrowLiteralInstruction
@@ -38,14 +46,42 @@ val improveSpeedDial = patch(
                 it.opcode == Opcode.IPUT_OBJECT && f?.definingClass == ntp &&
                     f.name == "x" && f.type == group
             }) { "Brave top-sites stub changed" }
-        target.beforeVoidReturns("""
-            iget-object v0, p0, $ntp->x:$group
-            instance-of v1, v0, Landroid/widget/HorizontalScrollView;
-            if-eqz v1, :done
-            invoke-virtual {v0}, $view->getLayoutParams()$params
+        // The original method overwrites p0/v4 with a String before
+        // RETURN_VOID. At IPUT_OBJECT x, v1 is the checked ViewGroup;
+        // pass it to an isolated helper without touching live registers.
+        val insns = impl.instructions
+        val stores = insns.mapIndexedNotNull { i, op ->
+            val field = (op as? ReferenceInstruction)?.reference as? FieldReference
+            val regs = op as? TwoRegisterInstruction
+            i.takeIf { op.opcode == Opcode.IPUT_OBJECT && field?.definingClass == ntp &&
+                field.name == "x" && field.type == group &&
+                regs?.registerA == 1 && regs.registerB == 4 }
+        }
+        check(stores.size == 1)
+        val store = stores.single()
+        val inflate = target.invokes("Landroid/view/ViewStub;", "inflate", view, emptyList()).single()
+        check(store == inflate + 3 && insns[inflate + 1].opcode == Opcode.MOVE_RESULT_OBJECT &&
+            (insns[inflate + 1] as OneRegisterInstruction).registerA == 1 &&
+            insns[inflate + 2].opcode == Opcode.CHECK_CAST &&
+            (insns[inflate + 2] as OneRegisterInstruction).registerA == 1) {
+            "Speed Dial inflated group register changed"
+        }
+        val clazz = mutableClassDefBy(ntp)
+        val name = "tvgExpandSpeedDial"
+        check(clazz.methods.none { it.name == name })
+        val helper = MutableMethod(ImmutableMethod(
+            ntp, name, listOf(ImmutableMethodParameter(group, emptySet(), null)),
+            "V", 0x000a, emptySet(), emptySet(),
+            ImmutableMethodImplementation(4, listOf(ImmutableInstruction10x(Opcode.RETURN_VOID)),
+                emptyList(), emptyList())
+        ))
+        helper.addInstructionsWithLabels(0, """
+            instance-of v0, p0, Landroid/widget/HorizontalScrollView;
+            if-eqz v0, :done
+            invoke-virtual {p0}, $view->getLayoutParams()$params
             move-result-object v1
-            instance-of v2, v1, $margin
-            if-eqz v2, :done
+            instance-of v0, v1, $margin
+            if-eqz v0, :done
             check-cast v1, $margin
             const/4 v2, 0x0
             iput v2, v1, $margin->leftMargin:I
@@ -54,10 +90,12 @@ val improveSpeedDial = patch(
             invoke-virtual {v1, v2}, $margin->setMarginEnd(I)V
             const/4 v2, -0x1
             iput v2, v1, $params->width:I
-            invoke-virtual {v0, v1}, $view->setLayoutParams($params)V
+            invoke-virtual {p0, v1}, $view->setLayoutParams($params)V
             :done
-            nop
-        """.trimIndent(), 5)
+            return-void
+        """.trimIndent())
+        check(clazz.methods.add(helper))
+        target.addInstructions(store + 1, "invoke-static {v1}, $ntp->$name($group)V")
 
         val tile = "Lorg/chromium/chrome/browser/suggestions/tile/SuggestionsTileView;"
         val grid = "Lorg/chromium/chrome/browser/suggestions/tile/MostVisitedTilesLayout;"
