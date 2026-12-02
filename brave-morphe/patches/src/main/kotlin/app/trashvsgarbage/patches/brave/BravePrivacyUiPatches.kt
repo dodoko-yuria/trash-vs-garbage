@@ -8,7 +8,9 @@ import app.morphe.patcher.util.proxy.mutableTypes.MutableMethod
 import app.morphe.patcher.util.smali.ExternalLabel
 import com.android.tools.smali.dexlib2.Opcode
 import com.android.tools.smali.dexlib2.iface.instruction.ReferenceInstruction
+import com.android.tools.smali.dexlib2.iface.instruction.FiveRegisterInstruction
 import com.android.tools.smali.dexlib2.iface.reference.FieldReference
+import com.android.tools.smali.dexlib2.iface.reference.MethodReference
 import com.android.tools.smali.dexlib2.immutable.ImmutableMethod
 import com.android.tools.smali.dexlib2.immutable.ImmutableMethodImplementation
 import com.android.tools.smali.dexlib2.immutable.instruction.ImmutableInstruction10x
@@ -115,7 +117,8 @@ val disableBraveTelemetry = patch(
         hidePreferencesEarly(listOf(
             "send_p3a_analytics", "brave_stats_usage_ping", "send_crash_reports",
             "send_web_discovery", "web_discovery_project_switch",
-            "usage_and_crash_reports", "usage_stats_reporting"
+            "usage_and_crash_reports", "usage_stats_reporting",
+            "privacy_preserving_analytics_switch", "statistics_reporting_switch"
         ))
         println("[Disable telemetry preferences] Local state, profile, crash consent/upload and settings patched")
     }
@@ -213,9 +216,22 @@ val hideSettingsSearch = patch(
         }.joinToString("\n")
         helper.addInstructionsWithLabels(0, hideViews)
         check(clazz.methods.add(helper))
-        listOf(init, layout, update).forEach {
-            it.beforeVoidReturns("invoke-direct {p0}, $SEARCH_COORDINATOR->$helperName()V", 2)
+        val hook = "invoke-direct {p0}, $SEARCH_COORDINATOR->$helperName()V"
+        // In r(Bundle), R8 overwrites the receiver register with a View just
+        // before returning. Insert at the final k(int) call instead, where
+        // the original invoke-virtual proves that p0 is still the coordinator.
+        val initInstructions = checkNotNull(init.implementation).instructions
+        val lastLookup = initInstructions.indexOfLast { instruction ->
+            val ref = (instruction as? ReferenceInstruction)?.reference as? MethodReference
+            val invoke = instruction as? FiveRegisterInstruction
+            instruction.opcode == Opcode.INVOKE_VIRTUAL && invoke?.registerC == 12 &&
+                invoke.registerCount == 2 && ref?.definingClass == SEARCH_COORDINATOR &&
+                ref.name == "k" && ref.returnType == "Landroid/view/View;" &&
+                ref.parameterTypes.map { it.toString() } == listOf("I")
         }
+        check(lastLookup >= 0) { "Settings search initialization fingerprint changed" }
+        init.addInstructions(lastLookup, hook)
+        listOf(layout, update).forEach { it.beforeVoidReturns(hook, 2) }
         // x9h.b exclusively adds the settings search menu item (0x7f0109bc).
         createMenu.addInstructions(0, "return-void")
         prepareMenu.beforeVoidReturns("""

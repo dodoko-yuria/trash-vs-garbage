@@ -51,7 +51,9 @@ val disableBraveServices = patch(
         methods.forEach { it.forceBoolean(true) }
         leoFlag.forceBoolean(false)
         leoProfile.forceBoolean(false)
-        println("[Disable Brave services] Five policy gates and two AIChat gates patched")
+        // These four rows are present in res/pgv.xml before runtime gate evaluation.
+        hidePreferencesEarly(listOf("brave_news_v2", "brave_wallet", "brave_vpn", "brave_leo"))
+        println("[Disable Brave services] Five policy gates, two AIChat gates and four settings rows patched")
     }
 }
 

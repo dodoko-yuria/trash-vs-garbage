@@ -156,16 +156,15 @@ internal fun hidePreferencesEarly(keys: List<String>) {
         const/4 p1, 0x0
     """.trimIndent(), ExternalLabel("original", 0))
 
-    keySetter.beforeVoidReturns("""
-        iget-object v0, p0, $PREF->G:Ljava/lang/String;
-        invoke-static {v0}, $PREF->$helperName(Ljava/lang/String;)Z
+    // R8 reuses p0 for an assertion message near the end of t0.
+    // Read the incoming key and receiver at entry, while both are valid.
+    keySetter.addInstructionsWithLabels(0, """
+        invoke-static {p1}, $PREF->$helperName(Ljava/lang/String;)Z
         move-result v0
-        if-eqz v0, :tvg_key_done
+        if-eqz v0, :original
         const/4 v0, 0x0
         invoke-virtual {p0, v0}, $PREF->J0(Z)V
-        :tvg_key_done
-        nop
-    """.trimIndent(), 3)
+    """.trimIndent(), ExternalLabel("original", 0))
 }
 
 internal fun hideSettings(owner: String, target: MutableMethod, keys: List<String>) {
