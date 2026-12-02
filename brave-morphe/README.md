@@ -55,3 +55,17 @@ https://codeberg.org/kveld9/kveld-morphe-patches (kveld9, GPL-3.0).
 ## Rollback
 
 The experimental Privacy & Interface Cleanup update was reverted after an Android VerifyError in qbh.H(). The four initial patches are retained. The next development iteration should test new patches individually before enabling them by default.
+
+## Experimental cleanup rework
+
+The four original patches remain unchanged and enabled by default. Seven new/reworked patches are opt-in so a known-working configuration remains available. Enable one at a time and test opening Settings, tabs, a new tab and an HTTPS login. All descriptors are specific to Brave 1.100.59 ARM64.
+
+- Disable telemetry preferences: profile and local-state opt-outs, Java crash-consent/upload guards, hides the known telemetry switches. Keep Kveld Block Telemetry for native endpoint/variations/referrer blocking; no claim of zero network traffic or zero local logs.
+- Hide tab search: intercepts the two search visibility properties in the model instead of returning early from the binder. Whether the old empty space disappears must be confirmed on-device.
+- Hide settings search: replaces existing visibility invokes with an identically typed static wrapper, keeping caller register types unchanged. No hooks at qbh.H returns or modifications to qbh.G. Removes the search menu item.
+- Hide disabled settings early: filters preference visibility before adapter insertion, guards later visibility changes, hides both synced-tab-group settings and writes auto_open_synced_tab_groups=false. Depends on the four original patches. Playlist row is hidden only; no new native Playlist service disabling is claimed.
+- Disable built-in translator: disables the audited Java availability gate, profile preference and re-enabling, hides translation settings. Languages remain available.
+- Hide privacy report: disables stats presentation and the new-tab stats widget. Does not turn off Shields, change block rules or clear stored statistics; keeps top sites.
+- Disable home screen widget: hides the setting and disables the three Android widget receivers. Separate from the in-browser stats widget.
+
+New code is statically targeted; full compilation, patch execution, ART verification and UI/network behavior have not been independently confirmed. Test against the original APK; do not chain patched APKs.
