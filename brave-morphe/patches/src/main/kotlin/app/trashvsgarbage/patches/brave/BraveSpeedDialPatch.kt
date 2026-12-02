@@ -12,6 +12,7 @@ import com.android.tools.smali.dexlib2.immutable.ImmutableMethodImplementation
 import com.android.tools.smali.dexlib2.immutable.instruction.ImmutableInstruction10x
 import com.android.tools.smali.dexlib2.Opcode
 import com.android.tools.smali.dexlib2.builder.instruction.BuilderInstruction10x
+import com.android.tools.smali.dexlib2.builder.instruction.BuilderInstruction11n
 import com.android.tools.smali.dexlib2.iface.instruction.NarrowLiteralInstruction
 import com.android.tools.smali.dexlib2.iface.instruction.OneRegisterInstruction
 import com.android.tools.smali.dexlib2.iface.instruction.ReferenceInstruction
@@ -23,7 +24,7 @@ import com.android.tools.smali.dexlib2.iface.reference.FieldReference
 @Suppress("unused")
 val improveSpeedDial = patch(
     name = "Improve Speed Dial",
-    description = "Removes the new-tab shortcuts' horizontal outer margins and reduces only the Add tile icon to 60%. Keeps left alignment and tile behavior.",
+    description = "Removes the new-tab shortcuts' outer and leading tile margins, and reduces only the Add icon to 60%. Keeps tile spacing and behavior.",
     default = false
 ) {
     compatibleWith(braveCompatibility)
@@ -72,7 +73,7 @@ val improveSpeedDial = patch(
         val helper = MutableMethod(ImmutableMethod(
             ntp, name, listOf(ImmutableMethodParameter(group, emptySet(), null)),
             "V", 0x000a, emptySet(), emptySet(),
-            ImmutableMethodImplementation(4, listOf(ImmutableInstruction10x(Opcode.RETURN_VOID)),
+            ImmutableMethodImplementation(6, listOf(ImmutableInstruction10x(Opcode.RETURN_VOID)),
                 emptyList(), emptyList())
         ))
         helper.addInstructionsWithLabels(0, """
@@ -83,19 +84,78 @@ val improveSpeedDial = patch(
             instance-of v0, v1, $margin
             if-eqz v0, :done
             check-cast v1, $margin
+            iget v0, v1, $margin->leftMargin:I
+            if-nez v0, :expand
+            iget v0, v1, $margin->rightMargin:I
+            if-nez v0, :expand
+            invoke-virtual {v1}, $margin->getMarginStart()I
+            move-result v0
+            if-nez v0, :expand
+            invoke-virtual {v1}, $margin->getMarginEnd()I
+            move-result v0
+            if-nez v0, :expand
+            iget v0, v1, $params->width:I
+            const/4 v2, -0x1
+            if-eq v0, v2, :done
+            :expand
+            iget v3, v1, $margin->topMargin:I
+            iget v4, v1, $margin->bottomMargin:I
             const/4 v2, 0x0
-            iput v2, v1, $margin->leftMargin:I
-            iput v2, v1, $margin->rightMargin:I
+            invoke-virtual {v1, v2, v3, v2, v4}, $margin->setMargins(IIII)V
             invoke-virtual {v1, v2}, $margin->setMarginStart(I)V
             invoke-virtual {v1, v2}, $margin->setMarginEnd(I)V
             const/4 v2, -0x1
             iput v2, v1, $params->width:I
             invoke-virtual {p0, v1}, $view->setLayoutParams($params)V
+            const-string v0, "TVG_SpeedDial"
+            const-string v2, "Cleared outer horizontal margins"
+            invoke-static {v0, v2}, Landroid/util/Log;->d(Ljava/lang/String;Ljava/lang/String;)I
             :done
             return-void
         """.trimIndent())
         check(clazz.methods.add(helper))
         target.addInstructions(store + 1, "invoke-static {v1}, $ntp->$name($group)V")
+
+        // Reapply only when layout params have actually changed. At entry,
+        // p0 is a live NTP receiver (v6) and v0 is not yet initialized.
+        val measure = method(ntp, "onMeasure", "V", listOf("I", "I"))
+        val measureImpl = checkNotNull(measure.implementation)
+        check(measureImpl.registerCount == 9 &&
+            (measure.accessFlags and 8) == 0 &&
+            measureImpl.instructions.first().opcode == Opcode.IGET_OBJECT &&
+            (measureImpl.instructions.first() as TwoRegisterInstruction).registerA == 0 &&
+            (measureImpl.instructions.first() as TwoRegisterInstruction).registerB == 6) {
+            "Brave NTP measurement signature changed"
+        }
+        measure.addInstructions(0, """
+            iget-object v0, p0, $ntp->x:$group
+            invoke-static {v0}, $ntp->$name($group)V
+        """.trimIndent())
+
+        // The mediator publishes leading and trailing tile margins after
+        // inflation. q5c.b applies the first child's start and last child's
+        // end margins; q5c.c controls the gaps BETWEEN children. Zero only
+        // the three first/last margin sources (g, h, q), not r or l.
+        val mediator = "Lmc2;"
+        val spacing = method(mediator, "c", "V", emptyList())
+        val spacingImpl = checkNotNull(spacing.implementation)
+        val spacingInsns = spacingImpl.instructions
+        check(spacingImpl.registerCount == 7 &&
+            spacing.invokes("Lorg/chromium/ui/modelutil/PropertyModel;", "s", "V",
+                listOf("Libf;", "Ljava/lang/Object;")).size == 6)
+        val leading = spacingInsns.mapIndexedNotNull { index, op ->
+            val field = (op as? ReferenceInstruction)?.reference as? FieldReference
+            val regs = op as? TwoRegisterInstruction
+            if (op.opcode == Opcode.IGET && field?.definingClass == mediator &&
+                field.type == "I" && field.name in setOf("g", "h", "q") &&
+                regs?.registerA == 0 && regs.registerB == 6) index to field.name else null
+        }
+        check(leading.map { it.second }.toSet() == setOf("g", "h", "q") &&
+            leading.size == 3) { "Speed Dial first/last tile margin fields changed" }
+        leading.forEach { (index, _) ->
+            spacingImpl.replaceInstruction(index, BuilderInstruction11n(Opcode.CONST_4, 0, 0))
+        }
+        println("[Improve Speed Dial] Outer margins and leading/trailing tile margins removed; inter-tile gaps preserved")
 
         val tile = "Lorg/chromium/chrome/browser/suggestions/tile/SuggestionsTileView;"
         val grid = "Lorg/chromium/chrome/browser/suggestions/tile/MostVisitedTilesLayout;"
