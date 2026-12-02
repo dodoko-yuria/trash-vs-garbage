@@ -2,7 +2,7 @@
 
 Experimental companion bundle for Kveld Morphe Patches; Brave 1.100.59
 (com.brave.browser), audited BraveMonoarm64.apk. Patcher 2.7.0 / Gradle plugin
-2.1.2. Project is isolated in brave-morphe/ on branch brave-patches.
+2.1.2. Project is isolated in brave-morphe/ on branch main.
 
 ## Patches
 
@@ -36,9 +36,9 @@ bundles together, test separately first; do not patch an already patched APK.
 
 ## Build and installation
 
-The branch-specific Build Brave patches workflow builds the MPP and uploads
+The main-branch Build Brave patches workflow builds the MPP and uploads
 it as an artifact; a successful build publishes a uniquely numbered Brave
-prerelease, without touching main or existing tags. The first run may be
+prerelease, without overwriting existing tags. The first run may be
 numbered differently from dev.1. Configure MORPHE_PACKAGES_TOKEN if Gradle
 cannot access GitHub Packages using the default token.
 
@@ -52,9 +52,6 @@ License: GPL-3.0 (repository LICENSE).
 Native extraction approach and gatekeeper research adapted from
 https://codeberg.org/kveld9/kveld-morphe-patches (kveld9, GPL-3.0).
 
-## Update: telemetry and interface cleanup
+## Rollback
 
-- **Disable telemetry preferences** disables P3A, daily usage ping, WDP and crash consent/uploads; writes actual profile/local-state values, blocks re-enabling through the audited Java setters and hides nine settings keys. Kveld **Block Telemetry remains recommended** for its separate native endpoint, variations and referrer blocking. No claim is made about every possible native request or local diagnostic collection; network-level verification is still required. The two Java crash guards are intentionally identical to Kveld's.
-- **Hide tab search** intercepts the Hub search-box and search-button visibility properties before show animations. Does not remove normal web search, page find or the tab list.
-- **Hide settings search** suppresses the settings search menu and hides the compact/expanded search controls, keeping the settings coordinator intact.
-- Origin, Sync, built-in autofill, News, Wallet, VPN, Leo and telemetry preference rows are now hidden during Preference construction; the visibility setter also rejects attempts to show matching keys. The previous late fragment-return hiding is removed. Runtime testing is needed to confirm elimination of the initial flash.
+The experimental Privacy & Interface Cleanup update was reverted after an Android VerifyError in qbh.H(). The four initial patches are retained. The next development iteration should test new patches individually before enabling them by default.

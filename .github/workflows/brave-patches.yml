@@ -2,7 +2,7 @@ name: Build Brave patches
 
 on:
   push:
-    branches: [brave-patches]
+    branches: [main]
     paths:
       - 'brave-morphe/**'
       - '.github/workflows/brave-patches.yml'
@@ -18,7 +18,7 @@ concurrency:
 
 jobs:
   build:
-    if: github.ref_name == 'brave-patches'
+    if: github.ref_name == 'main'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     env:

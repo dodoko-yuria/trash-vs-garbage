@@ -9,7 +9,6 @@ import app.morphe.patcher.patch.Compatibility
 import app.morphe.patcher.patch.document
 import app.morphe.patcher.patch.mutableClassDefBy
 import app.morphe.patcher.patch.patch
-import app.morphe.patcher.util.smali.ExternalLabel
 import app.morphe.patcher.util.proxy.mutableTypes.MutableMethod
 import com.android.tools.smali.dexlib2.Opcode
 import com.android.tools.smali.dexlib2.builder.instruction.BuilderInstruction10x
@@ -91,85 +90,23 @@ internal fun MutableMethod.beforeVoidReturns(smali: String, minRegisters: Int) {
     }
 }
 
-/** Hide matching keys at inflation time and refuse later attempts to reveal them.
- * Keep actual Preference objects for Brave's internal findPreference lookups.
- * Every selected patch installs only its own keys. */
-internal fun hidePreferencesEarly(keys: List<String>) {
-    check(keys.isNotEmpty() && keys.all { it.matches(Regex("[a-z0-9_]+")) })
-    val clazz = mutableClassDefBy(PREF)
-    check(clazz.fields.any { it.name == "G" && it.type == "Ljava/lang/String;" } &&
-        clazz.fields.any { it.name == "S" && it.type == "Z" }) { "Preference fields changed" }
-    val constructor = clazz.methods.single {
-        it.name == "<init>" && it.parameterTypes.map { p -> p.toString() } ==
-            listOf("Landroid/content/Context;", "Landroid/util/AttributeSet;", "I")
-    }
-    val visibility = clazz.methods.single {
-        it.name == "J0" && it.returnType == "V" &&
-            it.parameterTypes.map { p -> p.toString() } == listOf("Z")
-    }
-    val keySetter = clazz.methods.single {
-        it.name == "t0" && it.returnType == "V" &&
-            it.parameterTypes.map { p -> p.toString() } == listOf("Ljava/lang/String;")
-    }
-    check(checkNotNull(constructor.implementation).registerCount == 9 &&
-        checkNotNull(visibility.implementation).registerCount == 3 &&
-        checkNotNull(keySetter.implementation).registerCount == 3)
-
-    val helperName = "tvgHide_" + keys.first()
-    check(clazz.methods.none { it.name == helperName })
-    val helper = MutableMethod(ImmutableMethod(
-        PREF, helperName,
-        listOf(ImmutableMethodParameter("Ljava/lang/String;", emptySet(), null)),
-        "Z", 0x000a, emptySet(), emptySet(),
-        ImmutableMethodImplementation(2, listOf(
-            com.android.tools.smali.dexlib2.immutable.instruction.ImmutableInstruction11n(Opcode.CONST_4, 0, 0),
-            com.android.tools.smali.dexlib2.immutable.instruction.ImmutableInstruction11x(Opcode.RETURN, 0)
-        ), emptyList(), emptyList())
-    ))
-    val comparisons = keys.joinToString("\n") { key ->
-        """
-        const-string v0, "$key"
-        invoke-virtual {v0, p0}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
-        move-result v0
-        if-nez v0, :tvg_hidden
-        """.trimIndent()
-    }
-    helper.addInstructionsWithLabels(0, "$comparisons\nconst/4 v0, 0x0\nreturn v0\n:tvg_hidden\nconst/4 v0, 0x1\nreturn v0")
-    check(clazz.methods.add(helper))
-
-    constructor.beforeVoidReturns("""
-        iget-object v0, p0, $PREF->G:Ljava/lang/String;
-        invoke-static {v0}, $PREF->$helperName(Ljava/lang/String;)Z
-        move-result v0
-        if-eqz v0, :tvg_ctor_done
-        const/4 v0, 0x0
-        iput-boolean v0, p0, $PREF->S:Z
-        :tvg_ctor_done
-        nop
-    """.trimIndent(), 9)
-
-    visibility.addInstructionsWithLabels(0, """
-        iget-object v0, p0, $PREF->G:Ljava/lang/String;
-        invoke-static {v0}, $PREF->$helperName(Ljava/lang/String;)Z
-        move-result v0
-        if-eqz v0, :original
-        const/4 p1, 0x0
-    """.trimIndent(), ExternalLabel("original", 0))
-
-    // R8 reuses p0 for an assertion message near the end of t0.
-    // Read the incoming key and receiver at entry, while both are valid.
-    keySetter.addInstructionsWithLabels(0, """
-        invoke-static {p1}, $PREF->$helperName(Ljava/lang/String;)Z
-        move-result v0
-        if-eqz v0, :original
-        const/4 v0, 0x0
-        invoke-virtual {p0, v0}, $PREF->J0(Z)V
-    """.trimIndent(), ExternalLabel("original", 0))
-}
-
 internal fun hideSettings(owner: String, target: MutableMethod, keys: List<String>) {
     check(target.definingClass == owner)
-    hidePreferencesEarly(keys)
+    // Keep preference objects in the hierarchy: Brave looks them up without null checks.
+    val code = keys.mapIndexed { i, key ->
+        """
+        move-object/from16 v0, p0
+        const-string v1, "$key"
+        invoke-virtual {v0, v1}, $owner->F4(Ljava/lang/CharSequence;)$PREF
+        move-result-object v1
+        if-eqz v1, :hide_done_$i
+        const/4 v2, 0x0
+        invoke-virtual {v1, v2}, $PREF->J0(Z)V
+        :hide_done_$i
+        nop
+        """.trimIndent()
+    }.joinToString("\n")
+    target.beforeVoidReturns(code, 4)
 }
 
 /** Independent helper per patch. Preserve managed prefs, skip off-the-record profiles. */
