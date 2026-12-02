@@ -56,7 +56,8 @@ internal val disableSettingsTransitions = patch {
             impl.replaceInstruction(i, BuilderInstruction11n(Opcode.CONST_4, 2, 0))
         }
         disableSettingsPaneMotion()
-        println("[Settings transitions] Fragment animation resources cleared and settings pane duration minimized")
+        finishSettingsPaneMotionBeforeDraw()
+        println("[Settings transitions] Fragment animations cleared; settings pane settles before the next draw")
     }
 }
 
@@ -204,7 +205,7 @@ private fun disableSettingsPaneMotion() {
         invoke-virtual {v0, v1}, $view->findViewById(I)$view
         move-result-object v0
         if-eqz v0, :original
-        const/4 p1, 0x1
+        const/4 p1, 0x0
         :original
         return p1
     """.trimIndent())
@@ -213,4 +214,68 @@ private fun disableSettingsPaneMotion() {
         invoke-static {v11, v5}, $owner->$name(${owner}I)I
         move-result v5
     """.trimIndent())
+}
+
+
+/** The original SlidingPaneLayout.s(float) makes obscured children visible
+ * after starting the drag helper, then requests the next animation frame.
+ * For the settings pane only, apply the zero-duration scroll at that point,
+ * after visibility restoration, before requesting a redraw.
+ * Keep the original computeScroll path (position callbacks and queued idle
+ * completion); do not abort the scroller externally or change its drag state. */
+private fun finishSettingsPaneMotionBeforeDraw() {
+    val pane = "Luwh;"
+    val view = "Landroid/view/View;"
+    val target = method(pane, "s", "Z", listOf("F"))
+    val impl = checkNotNull(target.implementation)
+    check(impl.registerCount == 8 && (target.accessFlags and 8) == 0) {
+        "Sliding pane programmatic settle signature changed"
+    }
+    val sites = target.invokes(view, "postInvalidateOnAnimation", "V", emptyList())
+    val visibility = target.invokes(view, "setVisibility", "V", listOf("I"))
+    val settle = target.invokes("Lltl;", "k", "Z", listOf("I", "I", "I", "I"))
+    check(sites.size == 1 && visibility.size == 1 && settle.size == 1 &&
+        settle.single() < visibility.single() && visibility.single() < sites.single()) {
+        "Settings pane settle/visibility/invalidation sequence changed"
+    }
+    val i = sites.single()
+    val insns = impl.instructions
+    val call = insns[i] as? FiveRegisterInstruction
+    check(insns[i].opcode == Opcode.INVOKE_VIRTUAL && call?.registerCount == 1 &&
+        call.registerC == 6 && i + 2 < insns.size &&
+        insns[i + 1].opcode == Opcode.CONST_4 && insns[i + 2].opcode == Opcode.RETURN) {
+        "Sliding pane redraw call changed"
+    }
+    val compute = method(pane, "computeScroll", "V", emptyList())
+    check((compute.accessFlags and 8) == 0 &&
+        compute.invokes("Lltl;", "h", "Z", emptyList()).size == 1) {
+        "Sliding pane computeScroll path changed"
+    }
+    val clazz = mutableClassDefBy(pane)
+    val name = "tvgFinishSettingsScroll"
+    val args = listOf(view)
+    check(clazz.methods.none { it.name == name })
+    val helper = MutableMethod(ImmutableMethod(
+        pane, name, args.map { ImmutableMethodParameter(it, emptySet(), null) },
+        "V", 0x000a, emptySet(), emptySet(),
+        ImmutableMethodImplementation(3, listOf(
+            com.android.tools.smali.dexlib2.immutable.instruction.ImmutableInstruction10x(Opcode.RETURN_VOID)
+        ), emptyList(), emptyList())
+    ))
+    helper.addInstructionsWithLabels(0, """
+        instance-of v0, p0, $pane
+        if-eqz v0, :redraw
+        const v1, 0x7f010c71
+        invoke-virtual {p0, v1}, $view->findViewById(I)$view
+        move-result-object v0
+        if-eqz v0, :redraw
+        move-object v0, p0
+        check-cast v0, $pane
+        invoke-virtual {v0}, $pane->computeScroll()V
+        :redraw
+        invoke-virtual {p0}, $view->postInvalidateOnAnimation()V
+        return-void
+    """.trimIndent())
+    check(clazz.methods.add(helper))
+    target.replaceInvoke(i, ImmutableMethodReference(pane, name, args, "V"))
 }
