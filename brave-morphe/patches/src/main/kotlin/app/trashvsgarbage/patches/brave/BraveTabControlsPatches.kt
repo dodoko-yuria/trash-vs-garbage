@@ -43,12 +43,7 @@ private fun overrideFlagRead(target: MutableMethod, field: String, enabled: Bool
     impl.replaceInstruction(i + 1, BuilderInstruction11n(Opcode.CONST_4, result, if (enabled) 1 else 0))
 }
 
-@Suppress("unused")
-val disableTabTransitionAnimations = patch(
-    name = "Disable tab transition animations",
-    description = "Uses Chromium's non-animated tab-list transition path (ShowTabListAnimations). Does not disable system or web animations.",
-    default = false
-) {
+internal val disableTabTransitionAnimations = patch {
     compatibleWith(braveCompatibility)
     dependsOn(nativeExtraction)
     execute {
@@ -60,12 +55,7 @@ val disableTabTransitionAnimations = patch(
     }
 }
 
-@Suppress("unused")
-val keepBrowserControlsVisible = patch(
-    name = "Keep browser panels visible on scroll",
-    description = "Enables the existing AndroidToolbarScrollAblation path for browser controls. Keeps explicit fullscreen and other stock constraints.",
-    default = false
-) {
+internal val keepBrowserControlsVisible = patch {
     compatibleWith(braveCompatibility)
     dependsOn(nativeExtraction)
     execute {
@@ -79,12 +69,7 @@ val keepBrowserControlsVisible = patch(
     }
 }
 
-@Suppress("unused")
-val hideEmptyAppearanceCategory = patch(
-    name = "Hide empty appearance category",
-    description = "Removes the general_section header from the visible preference list only when no visible preference follows it before the next category. Keeps all preference objects and nonempty categories.",
-    default = false
-) {
+internal val hideEmptyAppearanceCategory = patch {
     compatibleWith(braveCompatibility)
     dependsOn(nativeExtraction)
     execute {

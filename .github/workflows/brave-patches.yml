@@ -133,11 +133,11 @@ jobs:
 
           Import the single MPP into Morphe Manager. Select only the patches for the original app you are patching.
           Disable Kveld Brave Origin; keep Kveld Block Telemetry for native endpoints.
-          The original four Brave patches are enabled by default; additional experimental patches remain opt-in.
+          Brave exposes six grouped patches. Debloat, External autofill only and Disable Brave Sync are enabled by default; telemetry and UI groups remain opt-in. Re-select the new groups in Morphe Manager.
 
           ## Validation
           The MPP was compiled and the Obtainium patch was applied in CI. This does not certify Android runtime behavior.
-          Brave's residual tab/settings spacing and help-button flicker are open issues.
+          The user confirmed the previous Brave UI and crash fixes; new grouped options, settings transitions, tips and trash icon still require Android testing.
           No repackaged APKs or signing keys are distributed.
           NOTES
           gh release create "$tag" dist/* --target "$GITHUB_SHA" \

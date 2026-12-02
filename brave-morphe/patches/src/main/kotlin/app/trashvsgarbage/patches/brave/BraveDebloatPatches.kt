@@ -3,12 +3,7 @@ package app.trashvsgarbage.patches.brave
 import app.morphe.patcher.extensions.InstructionExtensions.addInstructions
 import app.morphe.patcher.patch.patch
 
-@Suppress("unused")
-val hideBraveOrigin = patch(
-    name = "Hide Brave Origin",
-    description = "Hides the Origin settings entry and its restart launcher. Does not unlock paid features.",
-    default = true
-) {
+internal val hideBraveOrigin = patch {
     compatibleWith(braveCompatibility)
     dependsOn(nativeExtraction)
     execute {
@@ -33,12 +28,7 @@ private val gates = listOf(
     Gate("Lka2;", "c", "brave.ai_chat.enabled_by_policy")
 )
 
-@Suppress("unused")
-val disableBraveServices = patch(
-    name = "Disable Brave services",
-    description = "Turns off Rewards, News, Wallet, VPN and Leo through profile preferences and Java feature gates. Use Kveld Block Telemetry for telemetry.",
-    default = true
-) {
+internal val disableBraveServices = patch {
     compatibleWith(braveCompatibility)
     dependsOn(nativeExtraction)
     execute {
@@ -81,6 +71,8 @@ val externalAutofillOnly = patch(
             "autofill_and_passwords_gpm", "autofill_and_passwords_payments",
             "autofill_and_passwords_addresses"
         ))
+        hidePreferenceKeys(listOf("autofill_and_passwords_gpm",
+            "autofill_and_passwords_payments", "autofill_and_passwords_addresses"))
         println("[External autofill only] Profile defaults and three settings entries patched")
     }
 }
@@ -103,6 +95,10 @@ val disableBraveSync = patch(
         // Leave the service object, JNI, observers and local models intact.
         installProfileDefaults("tvgDisableSync", listOf("sync.managed" to true))
         hideSettings(MAIN_SETTINGS, main, listOf("brave_sync_layout"))
+        preventPrefEnable(listOf("auto_open_synced_tab_groups"))
+        installProfileDefaults("tvgDisableSyncedGroups", listOf("auto_open_synced_tab_groups" to false))
+        hidePreferenceKeys(listOf("brave_sync_layout", "show_synced_tab_groups_switch",
+            "auto_open_synced_tab_groups_switch"))
         println("[Disable Brave Sync] Managed preference enabled; SyncService creation retained")
     }
 }

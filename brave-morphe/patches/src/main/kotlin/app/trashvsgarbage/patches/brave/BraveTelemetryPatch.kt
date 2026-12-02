@@ -61,12 +61,7 @@ private fun installLocalTelemetryDefaults() {
     callback.addInstructions(0, "invoke-static {}, $PROFILE_MANAGER->$name()V")
 }
 
-@Suppress("unused")
-val disableBraveTelemetry = patch(
-    name = "Disable telemetry preferences",
-    description = "Disables P3A, daily usage ping, Web Discovery and crash consent/uploads. Combine with Kveld Block Telemetry for native endpoint blocking.",
-    default = false
-) {
+internal val disableBraveTelemetry = patch {
     compatibleWith(braveCompatibility)
     dependsOn(nativeExtraction)
     execute {

@@ -3,12 +3,7 @@ package app.trashvsgarbage.patches.brave
 import app.morphe.patcher.extensions.InstructionExtensions.addInstructions
 import app.morphe.patcher.patch.patch
 
-@Suppress("unused")
-val blockFirebaseTelemetry = patch(
-    name = "Block Firebase logging transport",
-    description = "Stops the audited Google DataTransport CCT upload before opening any socket. Locally discards the upload batch without claiming it was sent. Does not block normal HTTPS or other Firebase APIs.",
-    default = false
-) {
+internal val blockFirebaseTelemetry = patch {
     compatibleWith(braveCompatibility)
     dependsOn(nativeExtraction)
     execute {

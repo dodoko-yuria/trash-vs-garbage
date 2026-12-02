@@ -9,33 +9,7 @@ import app.morphe.patcher.patch.document
 import app.morphe.patcher.patch.patch
 import org.w3c.dom.Element
 
-@Suppress("unused")
-val hideDisabledSettingsEarly = patch(
-    name = "Hide disabled settings early",
-    description = "Prevents the initial settings flash and hides remaining Sync and disabled service rows, including synced tab groups. Requires the four original patches.",
-    default = false
-) {
-    compatibleWith(braveCompatibility)
-    dependsOn(nativeExtraction, hideBraveOrigin, disableBraveServices, externalAutofillOnly, disableBraveSync)
-    execute {
-        preventPrefEnable(listOf("auto_open_synced_tab_groups"))
-        installProfileDefaults("tvgDisableSyncedGroups", listOf("auto_open_synced_tab_groups" to false))
-        hidePreferenceKeys(listOf(
-            "brave_origin", "brave_sync_layout", "brave_news_v2", "brave_wallet",
-            "brave_vpn", "brave_leo", "brave_playlist", "show_synced_tab_groups_switch",
-            "auto_open_synced_tab_groups_switch", "autofill_and_passwords_gpm",
-            "autofill_and_passwords_payments", "autofill_and_passwords_addresses"
-        ))
-        println("[Hide disabled settings early] Hidden keys filtered before adapter insertion")
-    }
-}
-
-@Suppress("unused")
-val disableTranslator = patch(
-    name = "Disable built-in translator",
-    description = "Persists translate.enabled=false, prevents re-enabling, disables the audited translation availability gate and hides translation settings. Retains language selection.",
-    default = false
-) {
+internal val disableTranslator = patch {
     compatibleWith(braveCompatibility)
     dependsOn(nativeExtraction)
     execute {
@@ -53,12 +27,7 @@ val disableTranslator = patch(
     }
 }
 
-@Suppress("unused")
-val disablePrivacyReport = patch(
-    name = "Hide privacy report",
-    description = "Disables Brave privacy-report presentation and hides its new-tab statistics widget. Does not disable Shields or change blocking rules.",
-    default = false
-) {
+internal val disablePrivacyReport = patch {
     compatibleWith(braveCompatibility)
     dependsOn(nativeExtraction)
     execute {
@@ -80,12 +49,7 @@ val disablePrivacyReport = patch(
     }
 }
 
-@Suppress("unused")
-val disableHomeScreenWidget = patch(
-    name = "Disable home screen widget",
-    description = "Hides the Home screen widget setting and disables the three audited Android app-widget providers. Keeps normal browser search and bookmarks.",
-    default = false
-) {
+internal val disableHomeScreenWidget = patch {
     compatibleWith(braveCompatibility)
     dependsOn(nativeExtraction)
     execute {
@@ -111,12 +75,7 @@ val disableHomeScreenWidget = patch(
 }
 
 
-@Suppress("unused")
-val enableDarkenWebsitesCheckbox = patch(
-    name = "Enable darken websites checkbox",
-    description = "Enables DarkenWebsitesCheckboxInThemesSetting for the Java feature query and hides the redundant Brave Night mode switch. Does not force every website dark.",
-    default = false
-) {
+internal val enableDarkenWebsitesCheckbox = patch {
     compatibleWith(braveCompatibility)
     dependsOn(nativeExtraction)
     execute {

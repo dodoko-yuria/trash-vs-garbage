@@ -4,7 +4,7 @@ Unofficial Morphe patch collection for Android. One MPP supports both apps.
 
 | App | Target | Patches |
 | --- | --- | --- |
-| Brave Browser | 1.100.59 ARM64 | 17 debloat, privacy, autofill and UI patches |
+| Brave Browser | 1.100.59 ARM64 | 6 grouped debloat, privacy, autofill and UI patches |
 | Obtainium | 1.7.5 (official APK) | Fix white navigation bar (experimental) |
 
 ## Download and use
@@ -56,3 +56,7 @@ GPL-3.0. Original Obtainium: https://github.com/ImranR98/Obtainium.
 Kveld: https://codeberg.org/kveld9/kveld-morphe-patches.
 Build scaffold: https://github.com/MorpheApp/morphe-patches-template.
 Independent project, not affiliated with Obtainium, Brave, Kveld or Morphe.
+
+## Brave patch groups
+
+Brave now exposes six options instead of seventeen. Related implementation components are unnamed Morphe dependencies. The old individual selections do not carry over automatically; select the new groups explicitly. Sync and external autofill remain independent. Existing Obtainium behavior is unchanged.

@@ -221,12 +221,7 @@ private fun collapseSettingsSearchViews() {
     }
 }
 
-@Suppress("unused")
-val hideTabSearch = patch(
-    name = "Hide tab search",
-    description = "Hides Hub search and removes its dedicated height and overview spacer. Preserves toolbar, tab controls and stock layout transitions.",
-    default = false
-) {
+internal val hideTabSearch = patch {
     compatibleWith(braveCompatibility)
     dependsOn(nativeExtraction)
     execute {
@@ -246,12 +241,7 @@ val hideTabSearch = patch(
     }
 }
 
-@Suppress("unused")
-val hideSettingsSearch = patch(
-    name = "Hide settings search",
-    description = "Hides the settings search menu and collapses all three search layouts in the settings coordinator.",
-    default = false
-) {
+internal val hideSettingsSearch = patch {
     compatibleWith(braveCompatibility)
     dependsOn(nativeExtraction)
     execute {
@@ -314,12 +304,7 @@ val hideSettingsSearch = patch(
 }
 
 
-@Suppress("unused")
-val hideSettingsActions = patch(
-    name = "Hide settings close and help buttons",
-    description = "Removes the settings X and Help actions after both menu creation and preparation. Keeps back navigation.",
-    default = false
-) {
+internal val hideSettingsActions = patch {
     compatibleWith(braveCompatibility)
     dependsOn(nativeExtraction)
     execute {
