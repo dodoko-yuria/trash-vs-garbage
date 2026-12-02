@@ -117,11 +117,27 @@ val fullWidthSettings = patch(
         ))
         impl.replaceInstruction(index + 1, BuilderInstruction10x(Opcode.NOP))
 
-        val detailArgs = listOf(ROW, ROW_STYLE, RECYCLER)
+        val detailArgs = listOf(ROW, ROW_STYLE)
         val detailName = "tvgFullWidthDetail"
         val detail = widthHelper(DETAIL_DECORATION, detailName, detailArgs, 9, 0x000a, """
-            # Only the actual preference list; leave other users of am4/dm4 untouched.
-            invoke-virtual {p2}, ${ROW}->getId()I
+            # The original g() overwrites its RecyclerView parameter (v3).
+            # Derive the nearest RecyclerView from the original View argument.
+            # This also handles nested rows on the h() drawing path.
+            invoke-virtual {p0}, ${ROW}->getParent()Landroid/view/ViewParent;
+            move-result-object v0
+            :parent_loop
+            if-eqz v0, :stock
+            instance-of v1, v0, ${RECYCLER}
+            if-nez v1, :found_recycler
+            instance-of v1, v0, ${ROW}
+            if-eqz v1, :stock
+            check-cast v0, ${ROW}
+            invoke-virtual {v0}, ${ROW}->getParent()Landroid/view/ViewParent;
+            move-result-object v0
+            goto :parent_loop
+            :found_recycler
+            check-cast v0, ${RECYCLER}
+            invoke-virtual {v0}, ${ROW}->getId()I
             move-result v0
             const v1, 0x7f010d41
             if-ne v0, v1, :stock
@@ -157,7 +173,7 @@ val fullWidthSettings = patch(
         val ref = ImmutableMethodReference(DETAIL_DECORATION, detailName, detailArgs, "V")
         val offsets = method(DETAIL_DECORATION, "g", "V", offsetArgs)
         val draw = method(DETAIL_DECORATION, "h", "V", listOf("Landroid/graphics/Canvas;", RECYCLER, "Lttf;"))
-        listOf(Triple(offsets, 5, 3), Triple(draw, 10, 8)).forEach { (target, registers, parent) ->
+        listOf(offsets to 5, draw to 10).forEach { (target, registers) ->
             val body = checkNotNull(target.implementation)
             check(body.registerCount == registers && (target.accessFlags and 8) == 0)
             val calls = body.instructions.mapIndexedNotNull { i, insn ->
@@ -172,9 +188,9 @@ val fullWidthSettings = patch(
             val old = body.instructions[i] as FiveRegisterInstruction
             val expected = if (registers == 5) 2 to 0 else 4 to 5
             check(old.registerC == expected.first && old.registerD == expected.second)
-            body.replaceInstruction(i, BuilderInstruction35c(
-                Opcode.INVOKE_STATIC, 3, old.registerC, old.registerD, parent, 0, 0, ref
-            ))
+            // Exact original two-argument register list and descriptor.
+            // Never consume an additional caller register.
+            target.replaceInvoke(i, ref)
         }
         println("[Full-width settings] Main and detail row margins cleared; 16dp content inset retained")
     }
