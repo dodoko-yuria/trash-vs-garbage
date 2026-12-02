@@ -69,3 +69,12 @@ The four original patches remain unchanged and enabled by default. Seven new/rew
 - Disable home screen widget: hides the setting and disables the three Android widget receivers. Separate from the in-browser stats widget.
 
 New code is statically targeted; full compilation, patch execution, ART verification and UI/network behavior have not been independently confirmed. Test against the original APK; do not chain patched APKs.
+
+## Follow-up: search geometry and CCT logging
+
+- Hide settings search now collapses the three exact search view IDs (0x7f010e13, 0x7f010e2a, 0x7f010e33) in the settings coordinator. The new lookup wrapper receives only an existing return-object reference; it does not read a reused receiver register.
+- Hide tab search additionally zeroes the dedicated search height (40dp) in the Hub toolbar and hides the 24dp Space in the cfX overview layout. Keeps normal toolbar height and the alternate overview without that Space unchanged. The actual gap must be checked on the device.
+- Hide settings close and help buttons removes the audited menu items only in BraveSettingsActivity. The back arrow and tab-card close controls remain.
+- Block Firebase logging transport neutralizes the CCT HTTP operation hf3.a(If3) before URL.openConnection. Returns a terminal local 400, not a successful upload. Does not turn off other Firebase functionality, local logcat collection or all possible network telemetry.
+
+The new patches are opt-in. Enable the two revised search patches and the two new patches explicitly in Morphe Manager. The four original patches and other cleanup patches are unchanged. Static checks are not a substitute for ART launch/visual testing.
