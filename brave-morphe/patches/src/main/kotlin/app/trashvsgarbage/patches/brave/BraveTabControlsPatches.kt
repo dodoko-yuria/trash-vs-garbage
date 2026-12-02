@@ -1,6 +1,5 @@
 package app.trashvsgarbage.patches.brave
 
-import app.morphe.patcher.extensions.InstructionExtensions.addInstructions
 import app.morphe.patcher.extensions.InstructionExtensions.addInstructionsWithLabels
 import app.morphe.patcher.patch.mutableClassDefBy
 import app.morphe.patcher.patch.patch
@@ -8,7 +7,6 @@ import app.morphe.patcher.util.proxy.mutableTypes.MutableMethod
 import com.android.tools.smali.dexlib2.Opcode
 import com.android.tools.smali.dexlib2.builder.instruction.BuilderInstruction10x
 import com.android.tools.smali.dexlib2.builder.instruction.BuilderInstruction11n
-import com.android.tools.smali.dexlib2.builder.instruction.BuilderInstruction35c
 import com.android.tools.smali.dexlib2.iface.instruction.FiveRegisterInstruction
 import com.android.tools.smali.dexlib2.iface.instruction.OneRegisterInstruction
 import com.android.tools.smali.dexlib2.iface.instruction.ReferenceInstruction
@@ -93,26 +91,45 @@ val hideEmptyAppearanceCategory = patch(
         val owner = "Lq0f;"
         val list = "Ljava/util/ArrayList;"
         val category = "Landroidx/preference/PreferenceCategory;"
-        val target = method(owner, "D", list, listOf("Lm0f;"))
+        val group = "Lm0f;"
+        // I() obtains the completed visible snapshot from D(group) and stores
+        // it in the adapter. D() is recursive and can also be edited by other
+        // selected patches. Hook only the outer call, not its return registers.
+        val target = method(owner, "I", "V", emptyList())
         val impl = checkNotNull(target.implementation)
-        check(impl.registerCount == 15)
-        val exits = impl.instructions.mapIndexedNotNull { i, insn ->
-            i.takeIf { insn.opcode == Opcode.RETURN_OBJECT }
+        val sites = target.invokes(owner, "D", list, listOf(group))
+        check(sites.size == 1) { "Expected one visible-list call in q0f.I; found " + sites.size }
+        val index = sites.single()
+        val insns = impl.instructions
+        check(index + 2 < insns.size && insns[index + 1].opcode == Opcode.MOVE_RESULT_OBJECT) {
+            "q0f.I visible-list result is missing"
         }
-        check(exits.size == 1 && (impl.instructions[exits.single()] as OneRegisterInstruction).registerA == 0)
+        val result = (insns[index + 1] as OneRegisterInstruction).registerA
+        val store = insns[index + 2]
+        val field = (store as? ReferenceInstruction)?.reference as? FieldReference
+        val registers = store as? com.android.tools.smali.dexlib2.iface.instruction.TwoRegisterInstruction
+        check(store.opcode == Opcode.IPUT_OBJECT && field?.definingClass == owner &&
+            field.type == list && registers?.registerA == result) {
+            "q0f.I visible-list result is not stored in the adapter"
+        }
         val clazz = mutableClassDefBy(owner)
         val name = "tvgHideEmptyGeneralCategory"
         check(clazz.methods.none { it.name == name })
+        val args = listOf(owner, group)
         val helper = MutableMethod(ImmutableMethod(
-            owner, name, listOf(ImmutableMethodParameter(list, emptySet(), null)),
+            owner, name, args.map { ImmutableMethodParameter(it, emptySet(), null) },
             list, 0x000a, emptySet(), emptySet(),
-            ImmutableMethodImplementation(6, listOf(ImmutableInstruction11x(Opcode.RETURN_OBJECT, 5)),
+            ImmutableMethodImplementation(7, listOf(
+                com.android.tools.smali.dexlib2.immutable.instruction.ImmutableInstruction11n(Opcode.CONST_4, 0, 0),
+                ImmutableInstruction11x(Opcode.RETURN_OBJECT, 0)),
                 emptyList(), emptyList())
         ))
         // res/3Cm.xml has flat sibling categories and settings. Process
         // the flattened visible snapshot backwards. Do not remove any
         // category other than general_section; never alter persistence.
         helper.addInstructionsWithLabels(0, """
+            invoke-virtual {p0, p1}, $owner->D($group)$list
+            move-result-object p0
             if-eqz p0, :done
             invoke-virtual {p0}, $list->size()I
             move-result v0
@@ -144,10 +161,7 @@ val hideEmptyAppearanceCategory = patch(
             return-object p0
         """.trimIndent())
         check(clazz.methods.add(helper))
-        val i = exits.single()
-        impl.replaceInstruction(i, BuilderInstruction35c(Opcode.INVOKE_STATIC, 1, 0, 0, 0, 0, 0,
-            ImmutableMethodReference(owner, name, listOf(list), list)))
-        target.addInstructions(i + 1, "move-result-object v0\nreturn-object v0")
-        println("[Hide empty appearance category] Visible snapshot filtered")
+        target.replaceInvoke(index, ImmutableMethodReference(owner, name, args, list))
+        println("[Hide empty appearance category] Final adapter snapshot filtered at q0f.I")
     }
 }
