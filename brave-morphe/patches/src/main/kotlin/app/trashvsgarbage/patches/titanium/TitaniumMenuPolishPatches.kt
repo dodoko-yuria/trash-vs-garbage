@@ -242,7 +242,7 @@ val titaniumHideTabGroups = patch(
         for (owner in listOf("Lfrf;", "Lwyb;")) {
             val context = Fingerprint(definingClass = owner, name = "h",
                 parameters = listOf("Lcy8;", "Ljava/lang/Object;"), returnType = "V").method
-            suppressGroupRows(context, listOf(0x7f0100c4, 0x7f0100c6))
+            suppressGroupRows(context, listOf(0x7f0100c4, 0x7f0100c6), sharedAppend = owner == "Lwyb;")
         }
     }
 }
@@ -250,7 +250,7 @@ val titaniumHideTabGroups = patch(
 /** Each audited literal is followed by construction of its own item and
  * the void append to the menu model. Leave all construction and branch
  * targets intact, removing just the insertion of that item. */
-private fun suppressGroupRows(target: MutableMethod, ids: List<Int>) {
+private fun suppressGroupRows(target: MutableMethod, ids: List<Int>, sharedAppend: Boolean = false) {
     val body = checkNotNull(target.implementation)
     val insns = body.instructions
     val adds = target.menuCalls("Lfn8;", "E", "V", listOf("Ljava/lang/Object;"))
@@ -258,7 +258,7 @@ private fun suppressGroupRows(target: MutableMethod, ids: List<Int>) {
         val matches = insns.indices.filter { (insns[it] as? NarrowLiteralInstruction)?.narrowLiteral == id }
         check(matches.size == 1) { "Group item ID changed: ${target.definingClass} / $id" }
         val start = matches.single()
-        val add = adds.firstOrNull { it > start && it - start <= 20 }
+        val add = adds.firstOrNull { it > start && it - start <= (if (sharedAppend) 24 else 20) }
             ?: error("Group item append changed: ${target.definingClass} / $id")
         check(insns.subList(start + 1, add).any {
             val r = (it as? ReferenceInstruction)?.reference as? MethodReference
@@ -267,6 +267,8 @@ private fun suppressGroupRows(target: MutableMethod, ids: List<Int>) {
         }) { "Group row construction changed" }
         add
     }
-    check(sites.distinct().size == ids.size)
-    sites.forEach { body.replaceInstruction(it, BuilderInstruction10x(Opcode.NOP)) }
+    // Lwyb.h joins its two mutually exclusive group rows at one append.
+    // Other menus use a separate append for each branch.
+    check(sites.distinct().size == if (sharedAppend) 1 else ids.size)
+    sites.distinct().forEach { body.replaceInstruction(it, BuilderInstruction10x(Opcode.NOP)) }
 }
