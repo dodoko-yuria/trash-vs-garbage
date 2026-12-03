@@ -121,9 +121,16 @@ private fun titaniumProfileDefaults(name: String, values: List<Pair<String, Bool
         if-eqz v0, :done
     """.trimIndent()
     val body = values.mapIndexed { i, (key, value) ->
+        val externalGuard = if (key == "autofill.using_virtual_view_structure" && value) """
+            const-string v1, "autofill.third_party_password_managers_allowed"
+            invoke-virtual {v0, v1}, ${PREFS}->b(Ljava/lang/String;)Z
+            move-result v2
+            if-eqz v2, :next_$i
+        """.trimIndent() else ""
         val branch = if (value) "if-nez" else "if-eqz"
         val constant = if (value) "0x1" else "0x0"
         """
+            $externalGuard
             const-string v1, "$key"
             invoke-virtual {v0, v1}, ${PREFS}->e(Ljava/lang/String;)Z
             move-result v2
@@ -208,4 +215,56 @@ private fun hideTitaniumPreferences(suffix: String, keys: List<String>) {
         Opcode.INVOKE_STATIC, 1, 8, 0, 0, 0, 0,
         ImmutableMethodReference(ADAPTER, name, listOf(PREF), "Z")))
     if (previous == null) target.addInstructions(i + 1, "move-result v9")
+}
+
+/** Disable password saving and prefer the existing platform autofill
+ * implementation. Never clear the password database or spoof availability.
+ * Leave payments, addresses and the external provider chooser intact. */
+@Suppress("unused")
+val titaniumDisablePasswordManager = patch(
+    name = "Titanium: Disable built-in password manager",
+    description = "Disables Chromium password saving, selects Android Autofill when permitted, and hides the built-in password manager preference. Existing passwords are not deleted.",
+    default = true
+) {
+    compatibleWith(titaniumCompatibility)
+    execute {
+        val provider = Fingerprint(
+            definingClass = "Lorg/chromium/chrome/browser/autofill/AutofillClientProviderUtils;",
+            name = "getAndroidAutofillFrameworkAvailability", returnType = "I",
+            parameters = listOf(PREFS),
+            strings = listOf("autofill.third_party_password_managers_allowed",
+                "autofill.using_virtual_view_structure")
+        ).method
+        check(checkNotNull(provider.implementation).registerCount == 5 &&
+            (provider.accessFlags and 8) != 0)
+        val settings = Fingerprint(
+            definingClass = "Lorg/chromium/chrome/browser/autofill/settings/AutofillAndPasswordsFragment;",
+            name = "N1", returnType = "V",
+            parameters = listOf("Ljava/lang/String;", "Landroid/os/Bundle;"),
+            strings = listOf("autofill_and_passwords_gpm", "autofill_and_passwords_settings")
+        ).method
+        check(checkNotNull(settings.implementation).registerCount == 10)
+        titaniumProfileDefaults("tvgExternalPasswordManager", listOf(
+            "credentials_enable_service" to false,
+            "autofill.using_virtual_view_structure" to true
+        ))
+        hideTitaniumPreferences("passwordManager", listOf("autofill_and_passwords_gpm"))
+
+        // Do not block unrelated preferences or administrator-controlled values.
+        val setter = Fingerprint(definingClass = PREFS, name = "f",
+            returnType = "V", parameters = listOf("Ljava/lang/String;", "Z")).method
+        check(checkNotNull(setter.implementation).registerCount == 5 &&
+            (setter.accessFlags and 8) == 0)
+        setter.addInstructionsWithLabels(0, """
+            if-eqz p2, :original
+            const-string v0, "credentials_enable_service"
+            invoke-virtual {v0, p1}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
+            move-result v0
+            if-eqz v0, :original
+            invoke-virtual {p0, p1}, ${PREFS}->e(Ljava/lang/String;)Z
+            move-result v0
+            if-nez v0, :original
+            const/4 p2, 0x0
+        """.trimIndent(), ExternalLabel("original", 0))
+    }
 }

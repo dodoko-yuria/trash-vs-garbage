@@ -87,3 +87,7 @@ To build locally: `python3 brave-morphe/scripts/prepare-kveld.py --output .combi
 ## Titanium Browser
 
 Target: original Titanium 158.0.8127.107 ARM64 (`io.github.jqssun.helium`). The earlier 158.0.8127.92 target is replaced, not advertised as compatible with the new fingerprints. The unified bundle retains the existing Kveld universal AMOLED patch; no duplicate Titanium AMOLED implementation. The Titanium-specific patches are opt-in, do not depend on Brave defaults and do not modify native library contents. The search-spacing and settings-pane hotfixes are included. Static migration compares the DEX method signatures, instruction structures, register layouts and referenced resource IDs in both APKs; runtime compatibility still requires device testing.
+
+### Titanium Speed Dial and password manager
+
+`Titanium: Improve Speed Dial` is opt-in and reduces new-tab shortcut outer margins without changing tile pitch. `Titanium: Disable built-in password manager` is enabled by default for Titanium; it turns off built-in password saving, selects Android Autofill when allowed, and hides the built-in manager preference. Existing password data, provider availability checks, addresses and payments are retained. The system autofill provider must be configured separately. Runtime validation pending.
