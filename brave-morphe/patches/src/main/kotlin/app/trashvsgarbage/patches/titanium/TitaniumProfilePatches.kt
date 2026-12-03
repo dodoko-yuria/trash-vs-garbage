@@ -1,0 +1,211 @@
+package app.trashvsgarbage.patches.titanium
+
+import app.morphe.patcher.Fingerprint
+import app.morphe.patcher.extensions.InstructionExtensions.addInstructions
+import app.morphe.patcher.extensions.InstructionExtensions.addInstructionsWithLabels
+import app.morphe.patcher.patch.mutableClassDefBy
+import app.morphe.patcher.patch.patch
+import app.morphe.patcher.util.proxy.mutableTypes.MutableMethod
+import app.morphe.patcher.util.smali.ExternalLabel
+import com.android.tools.smali.dexlib2.Opcode
+import com.android.tools.smali.dexlib2.builder.instruction.BuilderInstruction35c
+import com.android.tools.smali.dexlib2.iface.instruction.FiveRegisterInstruction
+import com.android.tools.smali.dexlib2.iface.instruction.ReferenceInstruction
+import com.android.tools.smali.dexlib2.iface.instruction.TwoRegisterInstruction
+import com.android.tools.smali.dexlib2.iface.reference.FieldReference
+import com.android.tools.smali.dexlib2.iface.reference.MethodReference
+import com.android.tools.smali.dexlib2.immutable.ImmutableMethod
+import com.android.tools.smali.dexlib2.immutable.ImmutableMethodImplementation
+import com.android.tools.smali.dexlib2.immutable.ImmutableMethodParameter
+import com.android.tools.smali.dexlib2.immutable.instruction.ImmutableInstruction10x
+import com.android.tools.smali.dexlib2.immutable.reference.ImmutableMethodReference
+
+private const val PROFILE = "Lorg/chromium/chrome/browser/profiles/Profile;"
+private const val MANAGER = "Lorg/chromium/chrome/browser/profiles/ProfileManager;"
+private const val PREFS = "Lorg/chromium/components/prefs/PrefService;"
+private const val PREF = "Landroidx/preference/Preference;"
+private const val ADAPTER = "Lf7c;"
+
+@Suppress("unused")
+val titaniumDisableTranslate = patch(
+    name = "Titanium: Disable Translate",
+    description = "Turns off the Chromium translate preference and tab translation gate, hides translation settings, and keeps language selection. Managed preferences remain under policy control.",
+    default = false
+) {
+    compatibleWith(titaniumCompatibility)
+    execute {
+        val gate = Fingerprint(
+            definingClass = "Laoh;", name = "d", returnType = "Z",
+            parameters = listOf("Lorg/chromium/chrome/browser/tab/Tab;"),
+            strings = listOf("translate.enabled")
+        ).method
+        check(checkNotNull(gate.implementation).registerCount == 5 && (gate.accessFlags and 8) == 0)
+        gate.addInstructions(0, "const/4 v0, 0x0\nreturn v0")
+        titaniumProfileDefaults("tvgDisableTranslate", listOf("translate.enabled" to false))
+        val setter = Fingerprint(
+            definingClass = PREFS, name = "f", returnType = "V",
+            parameters = listOf("Ljava/lang/String;", "Z")
+        ).method
+        check(checkNotNull(setter.implementation).registerCount == 5 && (setter.accessFlags and 8) == 0)
+        setter.addInstructionsWithLabels(0, """
+            if-eqz p2, :original
+            const-string v0, "translate.enabled"
+            invoke-virtual {v0, p1}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
+            move-result v0
+            if-eqz v0, :original
+            const/4 p2, 0x0
+        """.trimIndent(), ExternalLabel("original", 0))
+        hideTitaniumPreferences("translate", listOf("translate_switch",
+            "translation_settings_section", "translation_advanced_settings_section",
+            "translate_settings_target_language", "translate_settings_always_languages",
+            "translate_settings_never_languages"))
+    }
+}
+
+@Suppress("unused")
+val titaniumDisableSync = patch(
+    name = "Titanium: Disable Sync",
+    description = "Sets Chromium sync.managed and disables automatic opening of synced tab groups. Does not remove SyncService, account services, local bookmarks or history.",
+    default = false
+) {
+    compatibleWith(titaniumCompatibility)
+    execute {
+        titaniumProfileDefaults("tvgDisableSync", listOf(
+            "sync.managed" to true, "auto_open_synced_tab_groups" to false
+        ))
+        // The account row is not exclusively a sync control in Titanium.
+        // Leave sign-in and Google Services rows intact.
+    }
+}
+
+/** Titanium uses Profile.i() for OTR and Profile.h() for a nonzero native
+ * pointer, unlike Brave's obfuscated API. Preserve managed prefs and never
+ * recreate services. Distinct helper methods allow independent selection. */
+private fun titaniumProfileDefaults(name: String, values: List<Pair<String, Boolean>>) {
+    val callback = Fingerprint(
+        definingClass = MANAGER, name = "onProfileAdded", returnType = "V",
+        parameters = listOf(PROFILE)
+    ).method
+    check(checkNotNull(callback.implementation).registerCount == 3 && (callback.accessFlags and 8) != 0)
+    val profile = mutableClassDefBy(PROFILE)
+    check(profile.fields.any { it.name == "a" &&
+        it.type == "Lorg/chromium/chrome/browser/profiles/OtrProfileId;" } &&
+        profile.fields.any { it.name == "b" && it.type == "J" })
+    val otr = Fingerprint(definingClass = PROFILE, name = "i", returnType = "Z",
+        parameters = emptyList()).method
+    val alive = Fingerprint(definingClass = PROFILE, name = "h", returnType = "Z",
+        parameters = emptyList()).method
+    check(checkNotNull(otr.implementation).registerCount == 1 &&
+        checkNotNull(alive.implementation).registerCount == 5)
+    val getter = Fingerprint(definingClass = "Lk2i;", name = "b", returnType = PREFS,
+        parameters = listOf("Lorg/chromium/content_public/browser/BrowserContextHandle;")).method
+    check(checkNotNull(getter.implementation).registerCount == 2 && (getter.accessFlags and 8) != 0)
+    val clazz = mutableClassDefBy(MANAGER)
+    check(clazz.methods.none { it.name == name })
+    val helper = MutableMethod(ImmutableMethod(
+        MANAGER, name, listOf(ImmutableMethodParameter(PROFILE, emptySet(), null)),
+        "V", 0x000a, emptySet(), emptySet(),
+        ImmutableMethodImplementation(4,
+            listOf(ImmutableInstruction10x(Opcode.RETURN_VOID)), emptyList(), emptyList())
+    ))
+    val init = """
+        if-eqz p0, :done
+        invoke-virtual {p0}, ${PROFILE}->i()Z
+        move-result v0
+        if-nez v0, :done
+        invoke-virtual {p0}, ${PROFILE}->h()Z
+        move-result v0
+        if-eqz v0, :done
+        invoke-static {p0}, Lk2i;->b(Lorg/chromium/content_public/browser/BrowserContextHandle;)${PREFS}
+        move-result-object v0
+        if-eqz v0, :done
+    """.trimIndent()
+    val body = values.mapIndexed { i, (key, value) ->
+        val branch = if (value) "if-nez" else "if-eqz"
+        val constant = if (value) "0x1" else "0x0"
+        """
+            const-string v1, "$key"
+            invoke-virtual {v0, v1}, ${PREFS}->e(Ljava/lang/String;)Z
+            move-result v2
+            if-nez v2, :next_$i
+            invoke-virtual {v0, v1}, ${PREFS}->b(Ljava/lang/String;)Z
+            move-result v2
+            $branch v2, :next_$i
+            const/4 v2, $constant
+            invoke-virtual {v0, v1, v2}, ${PREFS}->f(Ljava/lang/String;Z)V
+            :next_$i
+            nop
+        """.trimIndent()
+    }.joinToString("\n")
+    helper.addInstructionsWithLabels(0, "$init\n$body\n:done\nreturn-void")
+    check(clazz.methods.add(helper))
+    callback.addInstructions(0, "invoke-static {p0}, ${MANAGER}->${name}(${PROFILE})V")
+}
+
+/** Filter the visible preference list, retaining real preferences and all
+ * listeners. The only modified boolean read is the audited adapter read.
+ * Chained wrappers let independent future key filters coexist. */
+private fun hideTitaniumPreferences(suffix: String, keys: List<String>) {
+    val pref = mutableClassDefBy(PREF)
+    check(pref.fields.any { it.name == "D" && it.type == "Ljava/lang/String;" && (it.accessFlags and 1) != 0 } &&
+        pref.fields.any { it.name == "P" && it.type == "Z" && (it.accessFlags and 1) != 0 })
+    val target = Fingerprint(
+        definingClass = ADAPTER, name = "x", returnType = "Ljava/util/ArrayList;",
+        parameters = listOf("Lb7c;")
+    ).method
+    val impl = checkNotNull(target.implementation)
+    check(impl.registerCount == 15)
+    val sites = impl.instructions.mapIndexedNotNull { i, op ->
+        val field = (op as? ReferenceInstruction)?.reference as? FieldReference
+        val call = (op as? ReferenceInstruction)?.reference as? MethodReference
+        i.takeIf { (op.opcode == Opcode.IGET_BOOLEAN &&
+            field?.definingClass == PREF && field.name == "P" && field.type == "Z") ||
+            (op.opcode == Opcode.INVOKE_STATIC && call?.definingClass == ADAPTER &&
+                call.name.startsWith("tvgVisible_") && call.returnType == "Z" &&
+                call.parameterTypes.map { p -> p.toString() } == listOf(PREF)) }
+    }
+    check(sites.size == 1)
+    val i = sites.single()
+    val old = impl.instructions[i]
+    val previous = ((old as? ReferenceInstruction)?.reference as? MethodReference)?.name
+    val fallback = if (previous == null) {
+        check((old as TwoRegisterInstruction).registerA == 9 && old.registerB == 8)
+        "iget-boolean v0, p0, ${PREF}->P:Z"
+    } else {
+        check((old as FiveRegisterInstruction).registerCount == 1 && old.registerC == 8)
+        "invoke-static {p0}, ${ADAPTER}->${previous}(${PREF})Z\nmove-result v0"
+    }
+    val name = "tvgVisible_$suffix"
+    val clazz = mutableClassDefBy(ADAPTER)
+    check(clazz.methods.none { it.name == name })
+    val helper = MutableMethod(ImmutableMethod(
+        ADAPTER, name, listOf(ImmutableMethodParameter(PREF, emptySet(), null)),
+        "Z", 0x000a, emptySet(), emptySet(),
+        ImmutableMethodImplementation(3, listOf(
+            com.android.tools.smali.dexlib2.immutable.instruction.ImmutableInstruction11n(Opcode.CONST_4, 0, 0),
+            com.android.tools.smali.dexlib2.immutable.instruction.ImmutableInstruction11x(Opcode.RETURN, 0)
+        ), emptyList(), emptyList())
+    ))
+    val tests = keys.distinct().joinToString("\n") { key ->
+        """
+            const-string v0, "$key"
+            invoke-virtual {v0, v1}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
+            move-result v0
+            if-nez v0, :hidden
+        """.trimIndent()
+    }
+    helper.addInstructionsWithLabels(0, """
+        iget-object v1, p0, ${PREF}->D:Ljava/lang/String;
+        $tests
+        $fallback
+        return v0
+        :hidden
+        const/4 v0, 0x0
+        return v0
+    """.trimIndent())
+    check(clazz.methods.add(helper))
+    impl.replaceInstruction(i, BuilderInstruction35c(
+        Opcode.INVOKE_STATIC, 1, 8, 0, 0, 0, 0,
+        ImmutableMethodReference(ADAPTER, name, listOf(PREF), "Z")))
+    if (previous == null) target.addInstructions(i + 1, "move-result v9")
+}
