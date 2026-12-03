@@ -7,6 +7,8 @@ import app.morphe.patcher.patch.booleanOption
 import app.morphe.patcher.patch.mutableClassDefBy
 import app.morphe.patcher.patch.patch
 import app.morphe.patcher.util.proxy.mutableTypes.MutableMethod
+import com.android.tools.smali.dexlib2.immutable.instruction.ImmutableInstruction11x
+import com.android.tools.smali.dexlib2.immutable.instruction.ImmutableInstruction11n
 import app.morphe.patcher.util.smali.ExternalLabel
 import com.android.tools.smali.dexlib2.Opcode
 import com.android.tools.smali.dexlib2.builder.instruction.BuilderInstruction10x
@@ -93,6 +95,7 @@ val titaniumHideSearch = patch(
                 (insns[i - 3] as? NarrowLiteralInstruction)?.narrowLiteral == 0x7f080475)
             impl.replaceInstruction(i - 2, BuilderInstruction10x(Opcode.NOP))
             impl.replaceInstruction(i - 1, BuilderInstruction11n(Opcode.CONST_4, 1, 0))
+            removeTitaniumTabSearchGap()
         }
 
         if (hideSettings == true) {
@@ -146,6 +149,7 @@ val titaniumHideSearch = patch(
                 }
             }
             check(count == 10) { "Settings search visibility call count changed: $count" }
+            collapseTitaniumSettingsSearch()
 
             // Collapse the separately inflated search icon. Keep its original
             // reference for the click listener, not a null return or removed view.
@@ -187,5 +191,214 @@ val titaniumHideSearch = patch(
             init.addInstructions(sites.single() + 2,
                 "invoke-static {v0}, ${SEARCH}->${collapse}(${VIEW})V")
         }
+    }
+}
+
+
+/** Audited additional consumers of the 56dp search reservation. */
+private fun removeTitaniumTabSearchGap() {
+    val producer = Fingerprint(definingClass = "Lcng;", name = "d",
+        parameters = listOf("Z", "Z"), returnType = "V").method
+    val code = checkNotNull(producer.implementation)
+    check(code.registerCount == 4 && (producer.accessFlags and 8) == 0 &&
+        code.instructions.any {
+            val f = (it as? ReferenceInstruction)?.reference as? FieldReference
+            it.opcode == Opcode.IPUT_BOOLEAN && f?.definingClass == "Ln2g;" && f.name == "a"
+        })
+    producer.addInstructions(0, "const/4 p1, 0x0")
+    // Both list modes and the pinned-tab binder's cached dimension.
+    for ((owner, name, args, registers, result) in listOf(
+        GapSite("Lpvf;", "d", List(3) { "Ljava/lang/Object;" }, 6, 2),
+        GapSite("Lwlg;", "d", List(3) { "Ljava/lang/Object;" }, 15, 4),
+        GapSite("Lolg;", "q", emptyList(), 56, 0)
+    )) {
+        val target = Fingerprint(definingClass = owner, name = name,
+            parameters = args, returnType = "V").method
+        val impl = checkNotNull(target.implementation)
+        check(impl.registerCount == registers)
+        val insns = impl.instructions
+        val sites = insns.indices.filter { i ->
+            if (i == 0 || i + 1 >= insns.size) false else {
+                val r = (insns[i] as? ReferenceInstruction)?.reference as? MethodReference
+                val call = insns[i] as? FiveRegisterInstruction
+                (insns[i - 1] as? NarrowLiteralInstruction)?.narrowLiteral == 0x7f080474 &&
+                    (insns[i - 1] as? OneRegisterInstruction)?.registerA == call?.registerD &&
+                    insns[i].opcode == Opcode.INVOKE_VIRTUAL &&
+                    call?.registerCount == 2 &&
+                    r?.definingClass == "Landroid/content/res/Resources;" &&
+                    r.name == "getDimensionPixelSize" && r.returnType == "I" &&
+                    r.parameterTypes.map { it.toString() } == listOf("I") &&
+                    insns[i + 1].opcode == Opcode.MOVE_RESULT &&
+                    (insns[i + 1] as OneRegisterInstruction).registerA == result
+            }
+        }
+        check(sites.size == 1) { "Titanium search gap fingerprint changed: $owner" }
+        val i = sites.single()
+        impl.replaceInstruction(i, BuilderInstruction10x(Opcode.NOP))
+        impl.replaceInstruction(i + 1, BuilderInstruction11n(Opcode.CONST_4, result, 0))
+    }
+    // res/cf.xml: Hub content group 0x7f010675 starts with an anonymous
+    // Space (height 0x7f08047c). The alternate layout may omit it.
+    val owner = "Lc87;"
+    val inflater = "Landroid/view/LayoutInflater;"
+    val group = "Landroid/view/ViewGroup;"
+    val target = Fingerprint(definingClass = owner, name = "d",
+        parameters = emptyList(), returnType = "V").method
+    val impl = checkNotNull(target.implementation)
+    check(impl.registerCount == 33)
+    val insns = impl.instructions
+    val calls = insns.indices.filter { i ->
+        val r = (insns[i] as? ReferenceInstruction)?.reference as? MethodReference
+        insns[i].opcode == Opcode.INVOKE_VIRTUAL &&
+            r?.definingClass == inflater && r.name == "inflate" &&
+            r.returnType == VIEW && r.parameterTypes.map { it.toString() } == listOf("I", group)
+    }
+    check(calls.size == 1 && insns.any {
+        (it as? NarrowLiteralInstruction)?.narrowLiteral == 0x7f010675
+    })
+    val i = calls.single()
+    val old = insns[i] as FiveRegisterInstruction
+    check(old.registerCount == 3 && old.registerC == 13 && old.registerD == 7 && old.registerE == 1)
+    val name = "tvgInflateCompactHub"
+    val args = listOf(inflater, "I", group)
+    val clazz = mutableClassDefBy(owner)
+    check(clazz.methods.none { it.name == name })
+    val helper = MutableMethod(ImmutableMethod(owner, name,
+        args.map { ImmutableMethodParameter(it, emptySet(), null) }, VIEW,
+        0x000a, emptySet(), emptySet(), ImmutableMethodImplementation(7,
+            listOf(ImmutableInstruction11x(Opcode.RETURN_OBJECT, 4)), emptyList(), emptyList())))
+    helper.addInstructionsWithLabels(0, """
+        invoke-virtual {p0, p1, p2}, ${inflater}->inflate(I${group})${VIEW}
+        move-result-object v0
+        if-eqz v0, :done
+        const v1, 0x7f010675
+        invoke-virtual {v0, v1}, ${VIEW}->findViewById(I)${VIEW}
+        move-result-object v1
+        instance-of v2, v1, Landroid/widget/LinearLayout;
+        if-eqz v2, :done
+        check-cast v1, Landroid/widget/LinearLayout;
+        invoke-virtual {v1}, ${group}->getChildCount()I
+        move-result v2
+        if-eqz v2, :done
+        const/4 v2, 0x0
+        invoke-virtual {v1, v2}, ${group}->getChildAt(I)${VIEW}
+        move-result-object v1
+        instance-of v2, v1, Landroid/widget/Space;
+        if-eqz v2, :done
+        const/16 v2, 0x8
+        invoke-virtual {v1, v2}, ${VIEW}->setVisibility(I)V
+        :done
+        return-object v0
+    """.trimIndent())
+    check(clazz.methods.add(helper))
+    impl.replaceInstruction(i, BuilderInstruction35c(Opcode.INVOKE_STATIC,
+        3, old.registerC, old.registerD, old.registerE, 0, 0,
+        ImmutableMethodReference(owner, name, args, VIEW)))
+}
+
+private data class GapSite(val owner: String, val name: String, val args: List<String>,
+    val registers: Int, val result: Int)
+
+/** Keep the actual view objects, including listeners. Collapse both search
+ * rows at lookup and after the coordinator restores their layout params. */
+private fun collapseTitaniumSettingsSearch() {
+    val clazz = mutableClassDefBy(SEARCH)
+    val name = "tvgCollapseSearchRow"
+    val params = "Landroid/view/ViewGroup\$LayoutParams;"
+    val margins = "Landroid/view/ViewGroup\$MarginLayoutParams;"
+    val helper = MutableMethod(ImmutableMethod(SEARCH, name,
+        listOf(ImmutableMethodParameter(VIEW, emptySet(), null)), VIEW,
+        0x000a, emptySet(), emptySet(), ImmutableMethodImplementation(4,
+            listOf(ImmutableInstruction11x(Opcode.RETURN_OBJECT, 3)), emptyList(), emptyList())))
+    helper.addInstructionsWithLabels(0, """
+        if-eqz p0, :done
+        invoke-virtual {p0}, ${VIEW}->getId()I
+        move-result v0
+        const v1, 0x7f010b2d
+        if-eq v0, v1, :hide
+        const v1, 0x7f010b47
+        if-eq v0, v1, :hide
+        const v1, 0x7f010b3f
+        if-ne v0, v1, :done
+        :hide
+        const/16 v0, 0x8
+        invoke-virtual {p0, v0}, ${VIEW}->setVisibility(I)V
+        invoke-virtual {p0}, ${VIEW}->getMinimumHeight()I
+        move-result v0
+        if-eqz v0, :layout
+        const/4 v0, 0x0
+        invoke-virtual {p0, v0}, ${VIEW}->setMinimumHeight(I)V
+        :layout
+        invoke-virtual {p0}, ${VIEW}->getLayoutParams()${params}
+        move-result-object v0
+        if-eqz v0, :done
+        const/4 v2, 0x0
+        iget v1, v0, ${params}->height:I
+        if-eqz v1, :margins
+        const/4 v1, 0x0
+        iput v1, v0, ${params}->height:I
+        const/4 v2, 0x1
+        :margins
+        instance-of v1, v0, ${margins}
+        if-eqz v1, :apply
+        check-cast v0, ${margins}
+        iget v1, v0, ${margins}->topMargin:I
+        if-eqz v1, :bottom
+        const/4 v1, 0x0
+        iput v1, v0, ${margins}->topMargin:I
+        const/4 v2, 0x1
+        :bottom
+        iget v1, v0, ${margins}->bottomMargin:I
+        if-eqz v1, :apply
+        const/4 v1, 0x0
+        iput v1, v0, ${margins}->bottomMargin:I
+        const/4 v2, 0x1
+        :apply
+        if-eqz v2, :done
+        invoke-virtual {p0, v0}, ${VIEW}->setLayoutParams($params)V
+        :done
+        return-object p0
+    """.trimIndent())
+    check(clazz.methods.add(helper))
+    val lookup = Fingerprint(definingClass = SEARCH, name = "k",
+        parameters = listOf("I"), returnType = VIEW).method
+    val impl = checkNotNull(lookup.implementation)
+    val returns = impl.instructions.indices.filter { impl.instructions[it].opcode == Opcode.RETURN_OBJECT }
+    check(impl.registerCount == 6 && returns.size == 1 &&
+        (impl.instructions[returns.single()] as OneRegisterInstruction).registerA == 0)
+    val i = returns.single()
+    impl.replaceInstruction(i, BuilderInstruction35c(Opcode.INVOKE_STATIC, 1, 0, 0, 0, 0, 0,
+        ImmutableMethodReference(SEARCH, name, listOf(VIEW), VIEW)))
+    lookup.addInstructions(i + 1, "move-result-object v0\nreturn-object v0")
+
+    val setterName = "tvgSetSearchRowLayout"
+    val args = listOf(VIEW, params)
+    val setter = MutableMethod(ImmutableMethod(SEARCH, setterName,
+        args.map { ImmutableMethodParameter(it, emptySet(), null) }, "V",
+        0x000a, emptySet(), emptySet(), ImmutableMethodImplementation(2,
+            listOf(ImmutableInstruction10x(Opcode.RETURN_VOID)), emptyList(), emptyList())))
+    setter.addInstructions(0, """
+        invoke-virtual {p0, p1}, ${VIEW}->setLayoutParams($params)V
+        invoke-static {p0}, ${SEARCH}->$name($VIEW)$VIEW
+    """.trimIndent())
+    check(clazz.methods.add(setter))
+    for ((method, signature) in listOf("D" to listOf(VIEW, "Z"),
+        "L" to listOf(VIEW, "I", "I", "I"))) {
+        val target = Fingerprint(definingClass = SEARCH, name = method,
+            parameters = signature, returnType = "V").method
+        val body = checkNotNull(target.implementation)
+        val calls = body.instructions.indices.filter { i ->
+            val r = (body.instructions[i] as? ReferenceInstruction)?.reference as? MethodReference
+            body.instructions[i].opcode == Opcode.INVOKE_VIRTUAL &&
+                r?.definingClass == VIEW && r.name == "setLayoutParams" &&
+                r.returnType == "V" && r.parameterTypes.map { it.toString() } == listOf(params)
+        }
+        check(calls.size == 1)
+        val index = calls.single()
+        val old = body.instructions[index] as FiveRegisterInstruction
+        check(old.registerCount == 2)
+        body.replaceInstruction(index, BuilderInstruction35c(Opcode.INVOKE_STATIC, 2,
+            old.registerC, old.registerD, 0, 0, 0,
+            ImmutableMethodReference(SEARCH, setterName, args, "V")))
     }
 }
