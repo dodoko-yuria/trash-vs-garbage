@@ -183,7 +183,7 @@ val titaniumRemoveMenuAndToolbarLines = patch(
 @Suppress("unused")
 val titaniumHideTabGroups = patch(
     name = "Titanium: Hide tab groups and pane switcher",
-    description = "Hides the central tabs/groups selector in the overview and audited group creation/menu actions. Does not delete existing groups or disable normal tabs. The hidden pane selector also removes its incognito switching shortcut.",
+    description = "Hides the central tabs/groups selector, the Tabs and tab groups settings entry and audited group creation/menu actions. Does not delete existing groups or disable normal tabs. The hidden pane selector also removes its incognito switching shortcut.",
     default = false
 ) {
     compatibleWith(titaniumCompatibility)
@@ -239,6 +239,9 @@ val titaniumHideTabGroups = patch(
             parameters = emptyList(), returnType = "Lcy8;").method
         check(checkNotNull(main.implementation).registerCount == 35)
         suppressGroupRows(main, listOf(0x7f010cd2, 0x7f01088e))
+        // MainSettings.e2 looks up the exact "tabs" preference. Keep its
+        // object for stock callbacks but omit it from the visible list.
+        hideTitaniumPreferences("tabGroups", listOf("tabs"))
         for (owner in listOf("Lfrf;", "Lwyb;")) {
             val context = Fingerprint(definingClass = owner, name = "h",
                 parameters = listOf("Lcy8;", "Ljava/lang/Object;"), returnType = "V").method

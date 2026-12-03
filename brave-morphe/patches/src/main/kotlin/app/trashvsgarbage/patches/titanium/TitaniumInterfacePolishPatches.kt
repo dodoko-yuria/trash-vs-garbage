@@ -209,14 +209,14 @@ val titaniumRussianSettings = patch(
     }
 }
 
-/** The popup uses a GradientDrawable for the clipped inner LinearLayout
- * and a nine-patch on its outer FrameLayout. Round the inner shape and
- * remove only the old outer nine-patch (preserving its layout padding).
- * The low-end path otherwise overwrites the inner shape with a nine-patch. */
+/** The inflated root is a FrameLayout (res/_q1.xml); the actual visible
+ * surface is its child app_menu_content_container (0x7f01011c). Apply the
+ * shape immediately before PopupWindow.setContentView, after the optional
+ * low-end root nine-patch and all stock geometry calculations. */
 @Suppress("unused")
 val titaniumCustomMenuCorners = patch(
     name = "Titanium: Custom menu corners",
-    description = "Adjusts the main browser menu corner radius in dp; keeps current theme colors. Removes the old fixed-radius outer shadow.",
+    description = "Changes the visible browser menu corner radius in dp, preserving theme colors and stock padding. Removes the old fixed-radius outer background.",
     default = false
 ) {
     compatibleWith(titaniumCompatibility)
@@ -225,119 +225,116 @@ val titaniumCustomMenuCorners = patch(
         title = "Menu corner radius", description = "Corner radius of the browser menu.", required = true)
     execute {
         val radiusDp = radius ?: 8
-        check(radiusDp in 0..24) { "Invalid Titanium menu corner radius: $radiusDp dp" }
-        val target = Fingerprint(definingClass = POPUP_LAYOUT, name = "b",
-            returnType = "Landroid/view/ViewGroup;",
-            parameters = listOf("Landroid/view/ContextThemeWrapper;", "Z")).method
-        val body = checkNotNull(target.implementation)
-        check(body.registerCount == 5 && (target.accessFlags and 8) != 0 &&
-            body.instructions.any { (it as? NarrowLiteralInstruction)?.narrowLiteral == 0x7f0e0064 } &&
-            body.instructions.any { (it as? NarrowLiteralInstruction)?.narrowLiteral == 0x7f01011c }) {
-            "Titanium menu layout fingerprint changed (Lp70.b)"
-        }
-        val returns = body.instructions.indices.filter { body.instructions[it].opcode == Opcode.RETURN_OBJECT }
-        check(returns.size == 1) { "Expected one Titanium menu layout return, found ${returns.size}" }
-        val index = returns.single()
-        // The returned ViewGroup is verifier-proven to be a reference at this
-        // instruction. Use its actual register instead of assuming v1.
-        val resultRegister = (body.instructions[index] as OneRegisterInstruction).registerA
-        check(resultRegister in 0 until body.registerCount && resultRegister <= 15) {
-            "Unsupported Titanium menu return register v$resultRegister"
-        }
-        val name = "tvgRoundMenu"
-        val clazz = mutableClassDefBy(POPUP_LAYOUT)
-        check(clazz.methods.none { it.name == name })
-        val helper = polishHelper(POPUP_LAYOUT, name, listOf(VIEW), 8)
-        helper.addInstructionsWithLabels(0, """
-            invoke-virtual {p0}, ${VIEW}->getBackground()${DRAWABLE}
-            move-result-object v0
-            instance-of v1, v0, ${GRADIENT}
-            if-eqz v1, :done
-            invoke-virtual {v0}, ${DRAWABLE}->mutate()${DRAWABLE}
-            move-result-object v0
-            check-cast v0, ${GRADIENT}
-            invoke-virtual {p0}, ${VIEW}->getResources()Landroid/content/res/Resources;
-            move-result-object v1
-            invoke-virtual {v1}, Landroid/content/res/Resources;->getDisplayMetrics()Landroid/util/DisplayMetrics;
-            move-result-object v1
-            iget v1, v1, Landroid/util/DisplayMetrics;->density:F
-            const/16 v2, $radiusDp
-            int-to-float v2, v2
-            mul-float v1, v1, v2
-            invoke-virtual {v0, v1}, ${GRADIENT}->setCornerRadius(F)V
-            invoke-virtual {p0}, ${VIEW}->invalidateOutline()V
-            invoke-virtual {p0}, ${VIEW}->getParent()Landroid/view/ViewParent;
-            move-result-object v0
-            instance-of v1, v0, Landroid/widget/FrameLayout;
-            if-eqz v1, :done
-            check-cast v0, Landroid/widget/FrameLayout;
-            invoke-virtual {v0}, ${VIEW}->getBackground()${DRAWABLE}
-            move-result-object v1
-            instance-of v2, v1, Landroid/graphics/drawable/NinePatchDrawable;
-            if-eqz v2, :done
-            invoke-virtual {v0}, ${VIEW}->getPaddingLeft()I
-            move-result v1
-            invoke-virtual {v0}, ${VIEW}->getPaddingTop()I
-            move-result v2
-            invoke-virtual {v0}, ${VIEW}->getPaddingRight()I
-            move-result v3
-            invoke-virtual {v0}, ${VIEW}->getPaddingBottom()I
-            move-result v4
-            const/4 v5, 0x0
-            invoke-virtual {v0, v5}, ${VIEW}->setBackground(${DRAWABLE})V
-            invoke-virtual {v0, v1, v2, v3, v4}, ${VIEW}->setPadding(IIII)V
-            :done
-            return-void
-        """.trimIndent())
-        check(clazz.methods.add(helper))
-        body.replaceInstruction(index, BuilderInstruction35c(Opcode.INVOKE_STATIC,
-            1, resultRegister, 0, 0, 0, 0,
-            ImmutableMethodReference(POPUP_LAYOUT, name, listOf(VIEW), "V")))
-        target.addInstructions(index + 1, "return-object v$resultRegister")
-
-        val popup = Fingerprint(definingClass = POPUP, name = "l",
+        check(radiusDp in 0..24)
+        val popupWindow = "Landroid/widget/PopupWindow;"
+        val target = Fingerprint(definingClass = POPUP, name = "l",
             parameters = listOf("Landroid/view/ContextThemeWrapper;", VIEW, "Z",
                 "Ljava/lang/Integer;", "Landroid/graphics/Rect;", "Z", "Z"),
             returnType = "V").method
-        val pb = checkNotNull(popup.implementation)
-        check(pb.registerCount == 30 && pb.instructions.any {
-            (it as? NarrowLiteralInstruction)?.narrowLiteral == 0x7f090613
-        }) { "Titanium low-end menu background fingerprint changed (Lh80.l)" }
-        val sites = popup.polishCalls(VIEW, "setBackground", "V", listOf(DRAWABLE))
-        check(sites.size == 1) { "Expected one menu background call, found ${sites.size}" }
-        val call = pb.instructions[sites.single()] as FiveRegisterInstruction
-        check(call.registerCount == 2 && call.registerC == 5 && call.registerD == 12) {
-            "Titanium menu background invoke registers changed: v${call.registerC}, v${call.registerD}"
+        val body = checkNotNull(target.implementation)
+        check(body.registerCount == 30 &&
+            body.instructions.any { (it as? NarrowLiteralInstruction)?.narrowLiteral == 0x7f01011e } &&
+            body.instructions.any { (it as? NarrowLiteralInstruction)?.narrowLiteral == 0x7f090613 } &&
+            body.instructions.any {
+                val r = (it as? ReferenceInstruction)?.reference as? MethodReference
+                it.opcode == Opcode.INVOKE_STATIC && r?.definingClass == POPUP_LAYOUT &&
+                    r.name == "b" && r.returnType == "Landroid/view/ViewGroup;" &&
+                    r.parameterTypes.map { p -> p.toString() } == listOf("Landroid/view/ContextThemeWrapper;", "Z")
+            }) { "Titanium app menu layout fingerprint changed" }
+        val sites = target.polishCalls(popupWindow, "setContentView", "V", listOf(VIEW))
+        check(sites.size == 1) { "Expected one app menu setContentView, found ${sites.size}" }
+        val call = body.instructions[sites.single()] as FiveRegisterInstruction
+        check(call.registerCount == 2 && call.registerC == 7 && call.registerD == 5) {
+            "Titanium app menu content registers changed"
         }
-        val keep = "tvgKeepMenuShape"
-        val args = listOf(VIEW, DRAWABLE)
-        val pc = mutableClassDefBy(POPUP)
-        check(pc.methods.none { it.name == keep })
-        val wrapper = polishHelper(POPUP, keep, args, 8)
-        wrapper.addInstructionsWithLabels(0, """
-            invoke-virtual {p0}, ${VIEW}->getBackground()${DRAWABLE}
+        val clazz = mutableClassDefBy(POPUP)
+        val name = "tvgSetRoundedMenuContent"
+        val args = listOf(popupWindow, VIEW)
+        check(clazz.methods.none { it.name == name })
+        val helper = polishHelper(POPUP, name, args, 10)
+        helper.addInstructionsWithLabels(0, """
+            if-eqz p1, :stock
+            const v0, 0x7f01011c
+            invoke-virtual {p1, v0}, ${VIEW}->findViewById(I)${VIEW}
             move-result-object v0
-            instance-of v1, v0, ${GRADIENT}
+            instance-of v1, v0, Landroid/widget/LinearLayout;
             if-eqz v1, :stock
-            if-eqz p1, :done
-            check-cast v0, ${GRADIENT}
-            new-instance v1, Landroid/graphics/Rect;
-            invoke-direct {v1}, Landroid/graphics/Rect;-><init>()V
-            invoke-virtual {p1, v1}, ${DRAWABLE}->getPadding(Landroid/graphics/Rect;)Z
+
+            # v0 is the visible menu surface, not the outer FrameLayout.
+            invoke-virtual {v0}, ${VIEW}->getBackground()${DRAWABLE}
+            move-result-object v1
+            instance-of v2, v1, ${GRADIENT}
+            if-eqz v2, :make_shape
+            invoke-virtual {v1}, ${DRAWABLE}->mutate()${DRAWABLE}
+            move-result-object v1
+            check-cast v1, ${GRADIENT}
+            goto :radius
+            :make_shape
+            instance-of v2, v1, Landroid/graphics/drawable/ColorDrawable;
+            if-eqz v2, :theme_color
+            check-cast v1, Landroid/graphics/drawable/ColorDrawable;
+            invoke-virtual {v1}, Landroid/graphics/drawable/ColorDrawable;->getColor()I
             move-result v2
-            if-eqz v2, :done
-            iget v2, v1, Landroid/graphics/Rect;->left:I
-            iget v3, v1, Landroid/graphics/Rect;->top:I
-            iget v4, v1, Landroid/graphics/Rect;->right:I
-            iget v5, v1, Landroid/graphics/Rect;->bottom:I
-            invoke-virtual {v0, v2, v3, v4, v5}, ${GRADIENT}->setPadding(IIII)V
-            goto :done
+            goto :new_shape
+            :theme_color
+            # The stock low-end menu uses this semantic theme color.
+            invoke-virtual {v0}, ${VIEW}->getContext()Landroid/content/Context;
+            move-result-object v1
+            const v2, 0x7f050185
+            const-string v3, "SemanticColorUtils"
+            invoke-static {v1, v2, v3}, Ll39;->c(Landroid/content/Context;ILjava/lang/String;)I
+            move-result v2
+            :new_shape
+            new-instance v1, ${GRADIENT}
+            invoke-direct {v1}, ${GRADIENT}-><init>()V
+            invoke-virtual {v1, v2}, ${GRADIENT}->setColor(I)V
+            :radius
+            invoke-virtual {v0}, ${VIEW}->getResources()Landroid/content/res/Resources;
+            move-result-object v2
+            invoke-virtual {v2}, Landroid/content/res/Resources;->getDisplayMetrics()Landroid/util/DisplayMetrics;
+            move-result-object v2
+            iget v2, v2, Landroid/util/DisplayMetrics;->density:F
+            const/16 v3, $radiusDp
+            int-to-float v3, v3
+            mul-float v2, v2, v3
+            invoke-virtual {v1, v2}, ${GRADIENT}->setCornerRadius(F)V
+
+            # Replacing a background can change padding. Keep all four
+            # original content insets and then clip children to the shape.
+            invoke-virtual {v0}, ${VIEW}->getPaddingLeft()I
+            move-result v2
+            invoke-virtual {v0}, ${VIEW}->getPaddingTop()I
+            move-result v3
+            invoke-virtual {v0}, ${VIEW}->getPaddingRight()I
+            move-result v4
+            invoke-virtual {v0}, ${VIEW}->getPaddingBottom()I
+            move-result v5
+            invoke-virtual {v0, v1}, ${VIEW}->setBackground(${DRAWABLE})V
+            invoke-virtual {v0, v2, v3, v4, v5}, ${VIEW}->setPadding(IIII)V
+            const/4 v1, 0x1
+            invoke-virtual {v0, v1}, ${VIEW}->setClipToOutline(Z)V
+            invoke-virtual {v0}, ${VIEW}->invalidateOutline()V
+
+            # Remove the old fixed-corner outer background, including the
+            # low-end nine-patch, after the width/position calculation.
+            invoke-virtual {p1}, ${VIEW}->getPaddingLeft()I
+            move-result v2
+            invoke-virtual {p1}, ${VIEW}->getPaddingTop()I
+            move-result v3
+            invoke-virtual {p1}, ${VIEW}->getPaddingRight()I
+            move-result v4
+            invoke-virtual {p1}, ${VIEW}->getPaddingBottom()I
+            move-result v5
+            const/4 v1, 0x0
+            invoke-virtual {p1, v1}, ${VIEW}->setClipToOutline(Z)V
+            invoke-virtual {p1, v1}, ${VIEW}->setBackgroundColor(I)V
+            invoke-virtual {p1, v2, v3, v4, v5}, ${VIEW}->setPadding(IIII)V
+
             :stock
-            invoke-virtual {p0, p1}, ${VIEW}->setBackground(${DRAWABLE})V
-            :done
+            invoke-virtual {p0, p1}, ${popupWindow}->setContentView(${VIEW})V
             return-void
         """.trimIndent())
-        check(pc.methods.add(wrapper))
-        popup.polishReplace(sites.single(), ImmutableMethodReference(POPUP, keep, args, "V"))
+        check(clazz.methods.add(helper))
+        target.polishReplace(sites.single(), ImmutableMethodReference(POPUP, name, args, "V"))
     }
 }

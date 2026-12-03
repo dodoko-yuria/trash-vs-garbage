@@ -152,7 +152,7 @@ private fun titaniumProfileDefaults(name: String, values: List<Pair<String, Bool
 /** Filter the visible preference list, retaining real preferences and all
  * listeners. The only modified boolean read is the audited adapter read.
  * Chained wrappers let independent future key filters coexist. */
-private fun hideTitaniumPreferences(suffix: String, keys: List<String>) {
+internal fun hideTitaniumPreferences(suffix: String, keys: List<String>) {
     val pref = mutableClassDefBy(PREF)
     check(pref.fields.any { it.name == "D" && it.type == "Ljava/lang/String;" && (it.accessFlags and 1) != 0 } &&
         pref.fields.any { it.name == "P" && it.type == "Z" && (it.accessFlags and 1) != 0 })

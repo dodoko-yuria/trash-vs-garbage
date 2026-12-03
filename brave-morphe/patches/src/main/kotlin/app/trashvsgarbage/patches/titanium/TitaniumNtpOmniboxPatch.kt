@@ -179,5 +179,38 @@ val titaniumStandardNtpOmnibox = patch(
         })
         logo.addInstructions(0, "const/4 v0, 0x0\nreturn v0")
 
+        // Status mediator n() publishes f7f.f, the visibility of the
+        // entire StatusView (n7f.d maps false to GONE, not INVISIBLE).
+        // The separate q property can reserve 56dp even without a logo.
+        // On NTP only, publish false so ConstraintLayout reclaims the
+        // full width. On all other pages the original status logic runs.
+        val status = Fingerprint(definingClass = "Lb7f;", name = "n",
+            returnType = "V", parameters = emptyList()).method
+        val statusBody = checkNotNull(status.implementation)
+        check(statusBody.registerCount == 4 && (status.accessFlags and 8) == 0 &&
+            statusBody.instructions.any {
+                val f = (it as? ReferenceInstruction)?.reference as? FieldReference
+                f?.definingClass == "Lf7f;" && f.name == "f" && f.type == "Lwgc;"
+            } && statusBody.instructions.count {
+                val r = (it as? ReferenceInstruction)?.reference as? MethodReference
+                r?.definingClass == "Lorg/chromium/ui/modelutil/PropertyModel;" &&
+                    r.name == "o" && r.returnType == "V" &&
+                    r.parameterTypes.map { p -> p.toString() } == listOf("Lwgc;", "Z")
+            } == 1) { "Titanium status visibility fingerprint changed" }
+        status.addInstructionsWithLabels(0, """
+            iget-object v0, p0, Lb7f;->w:Lfr8;
+            if-eqz v0, :original
+            invoke-interface {v0}, Lfr8;->k()Lorg/chromium/url/GURL;
+            move-result-object v0
+            invoke-static {v0}, Lbpa;->a(Lorg/chromium/url/GURL;)Z
+            move-result v0
+            if-eqz v0, :original
+            iget-object v0, p0, Lb7f;->r:Lorg/chromium/ui/modelutil/PropertyModel;
+            sget-object v1, Lf7f;->f:Lwgc;
+            const/4 v2, 0x0
+            invoke-virtual {v0, v1, v2}, Lorg/chromium/ui/modelutil/PropertyModel;->o(Lwgc;Z)V
+            return-void
+        """.trimIndent(), ExternalLabel("original", 0))
+
     }
 }
