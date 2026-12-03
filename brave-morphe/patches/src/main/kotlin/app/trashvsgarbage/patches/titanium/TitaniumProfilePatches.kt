@@ -24,7 +24,7 @@ private const val PROFILE = "Lorg/chromium/chrome/browser/profiles/Profile;"
 private const val MANAGER = "Lorg/chromium/chrome/browser/profiles/ProfileManager;"
 private const val PREFS = "Lorg/chromium/components/prefs/PrefService;"
 private const val PREF = "Landroidx/preference/Preference;"
-private const val ADAPTER = "Lf7c;"
+private const val ADAPTER = "Lj7c;"
 
 @Suppress("unused")
 val titaniumDisableTranslate = patch(
@@ -35,7 +35,7 @@ val titaniumDisableTranslate = patch(
     compatibleWith(titaniumCompatibility)
     execute {
         val gate = Fingerprint(
-            definingClass = "Laoh;", name = "d", returnType = "Z",
+            definingClass = "Leoh;", name = "d", returnType = "Z",
             parameters = listOf("Lorg/chromium/chrome/browser/tab/Tab;"),
             strings = listOf("translate.enabled")
         ).method
@@ -97,7 +97,7 @@ private fun titaniumProfileDefaults(name: String, values: List<Pair<String, Bool
         parameters = emptyList()).method
     check(checkNotNull(otr.implementation).registerCount == 1 &&
         checkNotNull(alive.implementation).registerCount == 5)
-    val getter = Fingerprint(definingClass = "Lk2i;", name = "b", returnType = PREFS,
+    val getter = Fingerprint(definingClass = "Lo2i;", name = "b", returnType = PREFS,
         parameters = listOf("Lorg/chromium/content_public/browser/BrowserContextHandle;")).method
     check(checkNotNull(getter.implementation).registerCount == 2 && (getter.accessFlags and 8) != 0)
     val clazz = mutableClassDefBy(MANAGER)
@@ -116,7 +116,7 @@ private fun titaniumProfileDefaults(name: String, values: List<Pair<String, Bool
         invoke-virtual {p0}, ${PROFILE}->h()Z
         move-result v0
         if-eqz v0, :done
-        invoke-static {p0}, Lk2i;->b(Lorg/chromium/content_public/browser/BrowserContextHandle;)${PREFS}
+        invoke-static {p0}, Lo2i;->b(Lorg/chromium/content_public/browser/BrowserContextHandle;)${PREFS}
         move-result-object v0
         if-eqz v0, :done
     """.trimIndent()
@@ -151,7 +151,7 @@ private fun hideTitaniumPreferences(suffix: String, keys: List<String>) {
         pref.fields.any { it.name == "P" && it.type == "Z" && (it.accessFlags and 1) != 0 })
     val target = Fingerprint(
         definingClass = ADAPTER, name = "x", returnType = "Ljava/util/ArrayList;",
-        parameters = listOf("Lb7c;")
+        parameters = listOf("Lf7c;")
     ).method
     val impl = checkNotNull(target.implementation)
     check(impl.registerCount == 15)

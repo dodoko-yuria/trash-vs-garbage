@@ -23,7 +23,7 @@ val titaniumDisableTelemetry = patch(
     execute {
         val key = "Chrome.Privacy.UsageAndCrashReportingPermittedByUser"
         val consent = Fingerprint(
-            definingClass = "Ladc;", name = "c", returnType = "Z",
+            definingClass = "Ledc;", name = "c", returnType = "Z",
             parameters = emptyList(), strings = listOf(key)
         ).method
         check(checkNotNull(consent.implementation).registerCount == 3 && (consent.accessFlags and 8) == 0)
@@ -40,7 +40,7 @@ val titaniumDisableTelemetry = patch(
         // Leave the generic setter intact for other shared preferences.
 
         val crash = Fingerprint(
-            definingClass = "Lzk9;", name = "a", returnType = "Ljava/lang/Integer;",
+            definingClass = "Ldl9;", name = "a", returnType = "Ljava/lang/Integer;",
             parameters = emptyList(), strings = listOf(
                 "Minidump upload is not permitted. Marking file as skipped for cleanup to prevent future uploads.",
                 ".skipped"
@@ -57,7 +57,7 @@ val titaniumDisableTelemetry = patch(
         // Reuse the stock non-consent disposition and status 2. This also
         // covers manually forced files, without a false success response.
         crash.addInstructions(0, """
-            iget-object v0, p0, Lzk9;->a:Ljava/io/File;
+            iget-object v0, p0, Ldl9;->a:Ljava/io/File;
             const-string v1, ".skipped"
             invoke-static {v0, v1}, Lem3;->i(Ljava/io/File;Ljava/lang/String;)V
             const/4 v0, 0x2
@@ -97,7 +97,7 @@ val titaniumDisableTelemetry = patch(
         """.trimIndent())
 
         val deliveryMetrics = Fingerprint(
-            definingClass = "Lqj9;", name = "a", returnType = "Z", parameters = emptyList(),
+            definingClass = "Luj9;", name = "a", returnType = "Z", parameters = emptyList(),
             strings = listOf("delivery_metrics_exported_to_big_query_enabled")
         ).method
         check(checkNotNull(deliveryMetrics.implementation).registerCount == 6 &&

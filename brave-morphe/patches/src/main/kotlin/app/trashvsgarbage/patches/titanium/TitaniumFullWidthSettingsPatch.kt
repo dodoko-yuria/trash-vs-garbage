@@ -23,10 +23,10 @@ private const val VIEW = "Landroid/view/View;"
 private const val MARGINS = "Landroid/view/ViewGroup\$MarginLayoutParams;"
 private const val PARAMS = "Landroid/view/ViewGroup\$LayoutParams;"
 private const val RECYCLER = "Landroidx/recyclerview/widget/RecyclerView;"
-private const val MAIN = "Lfyd;"
+private const val MAIN = "Ljyd;"
 private const val DETAIL = "Led3;"
 private const val STYLE = "Lbd3;"
-private val offsetArgs = listOf("Landroid/graphics/Rect;", VIEW, RECYCLER, "Lswc;")
+private val offsetArgs = listOf("Landroid/graphics/Rect;", VIEW, RECYCLER, "Lwwc;")
 private val detailArgs = listOf(VIEW, STYLE)
 
 /** Titanium's settings-specific decorators are instantiated by Ly6e.h.
@@ -148,7 +148,7 @@ val titaniumFullWidthSettings = patch(
         ).method
         val draw = Fingerprint(
             definingClass = DETAIL, name = "h", returnType = "V",
-            parameters = listOf("Landroid/graphics/Canvas;", RECYCLER, "Lswc;")
+            parameters = listOf("Landroid/graphics/Canvas;", RECYCLER, "Lwwc;")
         ).method
         listOf(Triple(offsets, 5, 2 to 0), Triple(draw, 10, 4 to 5)).forEach { (target, registers, expected) ->
             val impl = checkNotNull(target.implementation)

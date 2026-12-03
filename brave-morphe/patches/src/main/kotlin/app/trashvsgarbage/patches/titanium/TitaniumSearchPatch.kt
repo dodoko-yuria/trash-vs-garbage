@@ -8,7 +8,6 @@ import app.morphe.patcher.patch.mutableClassDefBy
 import app.morphe.patcher.patch.patch
 import app.morphe.patcher.util.proxy.mutableTypes.MutableMethod
 import com.android.tools.smali.dexlib2.immutable.instruction.ImmutableInstruction11x
-import com.android.tools.smali.dexlib2.immutable.instruction.ImmutableInstruction11n
 import app.morphe.patcher.util.smali.ExternalLabel
 import com.android.tools.smali.dexlib2.Opcode
 import com.android.tools.smali.dexlib2.builder.instruction.BuilderInstruction10x
@@ -29,7 +28,7 @@ import com.android.tools.smali.dexlib2.immutable.reference.ImmutableMethodRefere
 
 private const val MODEL = "Lorg/chromium/ui/modelutil/PropertyModel;"
 private const val HUB = "Lorg/chromium/chrome/browser/hub/HubToolbarView;"
-private const val SEARCH = "Ls9e;"
+private const val SEARCH = "Lw9e;"
 private const val VIEW = "Landroid/view/View;"
 
 @Suppress("unused")
@@ -51,21 +50,21 @@ val titaniumHideSearch = patch(
         if (hideTabs == true) {
             val setter = Fingerprint(
                 definingClass = MODEL, name = "o", returnType = "V",
-                parameters = listOf("Lsgc;", "Z")
+                parameters = listOf("Lwgc;", "Z")
             ).method
             val body = checkNotNull(setter.implementation)
             check(body.registerCount == 6 && (setter.accessFlags and 8) == 0)
-            val properties = mutableClassDefBy("Ls97;")
+            val properties = mutableClassDefBy("Lw97;")
             check(listOf("d", "f").all { name ->
                 properties.fields.any {
-                    it.name == name && it.type == "Lsgc;" && (it.accessFlags and 0x19) == 0x19
+                    it.name == name && it.type == "Lwgc;" && (it.accessFlags and 0x19) == 0x19
                 }
             })
             // Exact Hub property objects, not arbitrary booleans in PropertyModel.
             setter.addInstructionsWithLabels(0, """
-                sget-object v0, Ls97;->d:Lsgc;
+                sget-object v0, Lw97;->d:Lwgc;
                 if-eq p1, v0, :hide
-                sget-object v0, Ls97;->f:Lsgc;
+                sget-object v0, Lw97;->f:Lwgc;
                 if-ne p1, v0, :original
                 :hide
                 const/4 p2, 0x0
@@ -197,20 +196,20 @@ val titaniumHideSearch = patch(
 
 /** Audited additional consumers of the 56dp search reservation. */
 private fun removeTitaniumTabSearchGap() {
-    val producer = Fingerprint(definingClass = "Lcng;", name = "d",
+    val producer = Fingerprint(definingClass = "Lgng;", name = "d",
         parameters = listOf("Z", "Z"), returnType = "V").method
     val code = checkNotNull(producer.implementation)
     check(code.registerCount == 4 && (producer.accessFlags and 8) == 0 &&
         code.instructions.any {
             val f = (it as? ReferenceInstruction)?.reference as? FieldReference
-            it.opcode == Opcode.IPUT_BOOLEAN && f?.definingClass == "Ln2g;" && f.name == "a"
+            it.opcode == Opcode.IPUT_BOOLEAN && f?.definingClass == "Lr2g;" && f.name == "a"
         })
     producer.addInstructions(0, "const/4 p1, 0x0")
     // Both list modes and the pinned-tab binder's cached dimension.
     for ((owner, name, args, registers, result) in listOf(
-        GapSite("Lpvf;", "d", List(3) { "Ljava/lang/Object;" }, 6, 2),
-        GapSite("Lwlg;", "d", List(3) { "Ljava/lang/Object;" }, 15, 4),
-        GapSite("Lolg;", "q", emptyList(), 56, 0)
+        GapSite("Ltvf;", "d", List(3) { "Ljava/lang/Object;" }, 6, 2),
+        GapSite("Lamg;", "d", List(3) { "Ljava/lang/Object;" }, 15, 4),
+        GapSite("Lslg;", "q", emptyList(), 56, 0)
     )) {
         val target = Fingerprint(definingClass = owner, name = name,
             parameters = args, returnType = "V").method
@@ -239,7 +238,7 @@ private fun removeTitaniumTabSearchGap() {
     }
     // res/cf.xml: Hub content group 0x7f010675 starts with an anonymous
     // Space (height 0x7f08047c). The alternate layout may omit it.
-    val owner = "Lc87;"
+    val owner = "Lg87;"
     val inflater = "Landroid/view/LayoutInflater;"
     val group = "Landroid/view/ViewGroup;"
     val target = Fingerprint(definingClass = owner, name = "d",

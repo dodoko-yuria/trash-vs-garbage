@@ -15,8 +15,8 @@ internal val titaniumCompatibility = Compatibility(
     packageName = TITANIUM_PACKAGE,
     apkFileType = ApkFileType.APK,
     targets = listOf(AppTarget(
-        version = "158.0.8127.92",
-        description = "Experimental repack diagnostics; intended for original ARM64 APK"
+        version = "158.0.8127.107",
+        description = "Statically audited Titanium 158.0.8127.107 ARM64; runtime validation pending"
     ))
 )
 

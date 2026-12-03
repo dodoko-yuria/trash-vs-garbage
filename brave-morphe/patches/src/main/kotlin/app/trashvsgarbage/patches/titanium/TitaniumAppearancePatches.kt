@@ -13,7 +13,7 @@ import com.android.tools.smali.dexlib2.iface.instruction.ReferenceInstruction
 import com.android.tools.smali.dexlib2.iface.reference.FieldReference
 import com.android.tools.smali.dexlib2.iface.reference.MethodReference
 
-/** Titanium 158.0.8127.92: all theme, site-menu and WebContents
+/** Titanium 158.0.8127.107: all theme, site-menu and WebContents
  * consumers use this feature query. Override exactly one flag. */
 @Suppress("unused")
 val titaniumDarkenWebsites = patch(
@@ -24,7 +24,7 @@ val titaniumDarkenWebsites = patch(
     compatibleWith(titaniumCompatibility)
     execute {
         val target = Fingerprint(
-            definingClass = "Lar5;",
+            definingClass = "Ler5;",
             name = "j",
             returnType = "Z",
             parameters = listOf("Ljava/lang/String;")
@@ -49,7 +49,7 @@ val titaniumDarkenWebsites = patch(
     }
 }
 
-/** Titanium 158.0.8127.92: sk2.E3 is AndroidToolbarScrollAblation.
+/** Titanium 158.0.8127.107: sk2.E3 is AndroidToolbarScrollAblation.
  * kx1.A selects the browser controls constraint; its initial fullscreen
  * branch still selects HIDDEN. Replace only this consumer's flag result. */
 @Suppress("unused")
@@ -83,9 +83,9 @@ val titaniumPersistentPanels = patch(
                 val ref = (call as? ReferenceInstruction)?.reference as? MethodReference
                 load.opcode == Opcode.SGET_OBJECT &&
                     field?.definingClass == "Lsk2;" && field.name == "E3" &&
-                    field.type == "Lyv9;" &&
+                    field.type == "Lcw9;" &&
                     call.opcode == Opcode.INVOKE_VIRTUAL &&
-                    ref?.definingClass == "Lyv9;" && ref.name == "a" &&
+                    ref?.definingClass == "Lcw9;" && ref.name == "a" &&
                     ref.returnType == "Z" && ref.parameterTypes.isEmpty() &&
                     call is FiveRegisterInstruction && call.registerCount == 1 &&
                     (load as? OneRegisterInstruction)?.registerA == call.registerC &&

@@ -90,7 +90,7 @@ val titaniumHideEducation = patch(
     execute {
         val trigger = Fingerprint(
             definingClass = TRACKER, name = "d", returnType = "Z",
-            parameters = listOf("Ljava/lang/String;", "Lcr5;"),
+            parameters = listOf("Ljava/lang/String;", "Lgr5;"),
             strings = listOf("InProductHelp.ShouldTriggerHelpUI.")
         ).method
         val would = Fingerprint(
@@ -151,7 +151,7 @@ val titaniumDisableSettingsTransitions = patch(
     execute {
         val target = Fingerprint(
             definingClass = SETTINGS, name = "q1", returnType = "V",
-            parameters = listOf("Lk01;", "Lqa6;")
+            parameters = listOf("Lk01;", "Lua6;")
         ).method
         val body = checkNotNull(target.implementation)
         check(body.registerCount == 4 && (target.accessFlags and 8) != 0)
@@ -188,12 +188,12 @@ val titaniumHideSettingsHelp = patch(
     compatibleWith(titaniumCompatibility)
     execute {
         val create = Fingerprint(
-            definingClass = "Lc8e;", name = "b", returnType = "V",
-            parameters = listOf(MENU, "Lsi2;", "Lb8e;")
+            definingClass = "Lg8e;", name = "b", returnType = "V",
+            parameters = listOf(MENU, "Lsi2;", "Lf8e;")
         ).method
         val prepare = Fingerprint(
-            definingClass = "Lc8e;", name = "d", returnType = "V",
-            parameters = listOf(MENU, "Lb8e;")
+            definingClass = "Lg8e;", name = "d", returnType = "V",
+            parameters = listOf(MENU, "Lf8e;")
         ).method
         val createBody = checkNotNull(create.implementation)
         val prepareBody = checkNotNull(prepare.implementation)
@@ -224,7 +224,7 @@ val titaniumHideSettingsHelp = patch(
 /** Keep the original OverScroller invocation and callbacks, changing only
  * its duration when its parent is the settings-specific sliding pane. */
 private fun disableTitaniumSettingsPaneMotion() {
-    val owner = "Lbbi;"
+    val owner = "Lfbi;"
     val target = Fingerprint(definingClass = owner, name = "k",
         returnType = "Z", parameters = List(4) { "I" }).method
     val body = checkNotNull(target.implementation)
@@ -255,8 +255,8 @@ private fun disableTitaniumSettingsPaneMotion() {
         0x000a, emptySet(), emptySet(), ImmutableMethodImplementation(4,
             listOf(ImmutableInstruction11x(Opcode.RETURN, 3)), emptyList(), emptyList())))
     helper.addInstructionsWithLabels(0, """
-        iget-object v0, p0, Lbbi;->v:Landroid/view/ViewGroup;
-        instance-of v1, v0, Lcte;
+        iget-object v0, p0, Lfbi;->v:Landroid/view/ViewGroup;
+        instance-of v1, v0, Lgte;
         if-eqz v1, :original
         const v1, 0x7f0109f1
         invoke-virtual {v0, v1}, Landroid/view/View;->findViewById(I)Landroid/view/View;
@@ -269,7 +269,7 @@ private fun disableTitaniumSettingsPaneMotion() {
     check(clazz.methods.add(helper))
     // v0 remains the original receiver and v6 the fifth integer argument.
     target.addInstructions(i, """
-        invoke-static {v0, v6}, Lbbi;->tvgSettingsSettleDuration(Lbbi;I)I
+        invoke-static {v0, v6}, Lfbi;->tvgSettingsSettleDuration(Lfbi;I)I
         move-result v6
     """.trimIndent())
 }
@@ -278,13 +278,13 @@ private fun disableTitaniumSettingsPaneMotion() {
  * new fragment is committed before the settings detail pane is revealed.
  * Do not reorder transactions in other uses of the generic header class. */
 private fun synchronizeTitaniumSettingsHeader() {
-    val owner = "Lj7c;"
+    val owner = "Ln7c;"
     val tx = "Lk01;"
-    val pane = "Lcte;"
-    val manager = "Lac6;"
-    val host = "Lua6;"
+    val pane = "Lgte;"
+    val manager = "Lec6;"
+    val host = "Lya6;"
     val target = Fingerprint(definingClass = owner, name = "x", returnType = "Z",
-        parameters = listOf("Ly6c;", "Landroidx/preference/Preference;")).method
+        parameters = listOf("Lc7c;", "Landroidx/preference/Preference;")).method
     val body = checkNotNull(target.implementation)
     check(body.registerCount == 10)
     val insns = body.instructions
@@ -296,7 +296,7 @@ private fun synchronizeTitaniumSettingsHeader() {
     }
     val opens = calls(pane, "n", emptyList())
     val commits = calls(tx, "f", emptyList())
-    val replacements = calls(tx, "k", listOf("I", "Lqa6;", "Ljava/lang/String;"))
+    val replacements = calls(tx, "k", listOf("I", "Lua6;", "Ljava/lang/String;"))
     check(opens.size == 1 && commits.size == 2 && replacements.size == 2)
     val i = opens.single()
     val j = commits.first()
@@ -346,32 +346,32 @@ private fun synchronizeTitaniumSettingsHeader() {
         move-result-object v0
         if-eqz v0, :stock
         invoke-virtual {p0}, Lk01;->f()V
-        iget-object v0, p0, Lk01;->r:Lac6;
+        iget-object v0, p0, Lk01;->r:Lec6;
         if-eqz v0, :open
-        iget-boolean v1, v0, Lac6;->b:Z
+        iget-boolean v1, v0, Lec6;->b:Z
         if-nez v1, :open
-        iget-object v1, v0, Lac6;->x:Lua6;
+        iget-object v1, v0, Lec6;->x:Lya6;
         if-eqz v1, :open
-        iget-boolean v2, v0, Lac6;->K:Z
+        iget-boolean v2, v0, Lec6;->K:Z
         if-nez v2, :open
-        iget-object v2, v0, Lac6;->h:Lk01;
+        iget-object v2, v0, Lec6;->h:Lk01;
         if-nez v2, :open
-        invoke-virtual {v0}, Lac6;->T()Z
+        invoke-virtual {v0}, Lec6;->T()Z
         move-result v2
         if-nez v2, :open
-        iget-object v1, v1, Lua6;->t:Landroid/os/Handler;
+        iget-object v1, v1, Lya6;->t:Landroid/os/Handler;
         if-eqz v1, :open
         invoke-virtual {v1}, Landroid/os/Handler;->getLooper()Landroid/os/Looper;
         move-result-object v1
         invoke-static {}, Landroid/os/Looper;->myLooper()Landroid/os/Looper;
         move-result-object v2
         if-ne v1, v2, :open
-        invoke-virtual {v0}, Lac6;->F()V
+        invoke-virtual {v0}, Lec6;->F()V
         :open
-        invoke-virtual {p1}, Lcte;->n()V
+        invoke-virtual {p1}, Lgte;->n()V
         return-void
         :stock
-        invoke-virtual {p1}, Lcte;->n()V
+        invoke-virtual {p1}, Lgte;->n()V
         invoke-virtual {p0}, Lk01;->f()V
         return-void
     """.trimIndent())
