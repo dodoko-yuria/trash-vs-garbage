@@ -223,7 +223,7 @@ private fun hideTitaniumPreferences(suffix: String, keys: List<String>) {
 @Suppress("unused")
 val titaniumDisablePasswordManager = patch(
     name = "Titanium: Disable built-in password manager",
-    description = "Disables Chromium password saving, selects Android Autofill when permitted, and hides the built-in password manager preference. Existing passwords are not deleted.",
+    description = "Disables Chromium password saving, selects Android Autofill when permitted, and hides the Autofill and passwords settings entry. Existing passwords are not deleted.",
     default = true
 ) {
     compatibleWith(titaniumCompatibility)
@@ -248,7 +248,7 @@ val titaniumDisablePasswordManager = patch(
             "credentials_enable_service" to false,
             "autofill.using_virtual_view_structure" to true
         ))
-        hideTitaniumPreferences("passwordManager", listOf("autofill_and_passwords_gpm"))
+        hideTitaniumPreferences("passwordManager", listOf("autofill_and_passwords_gpm", "autofill_and_passwords"))
 
         // Do not block unrelated preferences or administrator-controlled values.
         val setter = Fingerprint(definingClass = PREFS, name = "f",
