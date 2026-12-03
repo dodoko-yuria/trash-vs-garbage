@@ -4,6 +4,16 @@ import app.morphe.patcher.Fingerprint
 import app.morphe.patcher.extensions.InstructionExtensions.addInstructions
 import app.morphe.patcher.extensions.InstructionExtensions.addInstructionsWithLabels
 import app.morphe.patcher.patch.document
+import app.morphe.patcher.patch.mutableClassDefBy
+import app.morphe.patcher.util.proxy.mutableTypes.MutableMethod
+import com.android.tools.smali.dexlib2.builder.instruction.BuilderInstruction35c
+import com.android.tools.smali.dexlib2.iface.instruction.RegisterRangeInstruction
+import com.android.tools.smali.dexlib2.immutable.ImmutableMethod
+import com.android.tools.smali.dexlib2.immutable.ImmutableMethodImplementation
+import com.android.tools.smali.dexlib2.immutable.ImmutableMethodParameter
+import com.android.tools.smali.dexlib2.immutable.instruction.ImmutableInstruction10x
+import com.android.tools.smali.dexlib2.immutable.instruction.ImmutableInstruction11x
+import com.android.tools.smali.dexlib2.immutable.reference.ImmutableMethodReference
 import app.morphe.patcher.patch.patch
 import app.morphe.patcher.util.smali.ExternalLabel
 import com.android.tools.smali.dexlib2.Opcode
@@ -134,7 +144,7 @@ val titaniumDisableWidgets = patch(
 @Suppress("unused")
 val titaniumDisableSettingsTransitions = patch(
     name = "Titanium: Disable settings fragment transitions",
-    description = "Removes the eight stock phone/tablet fragment enter and exit animation assignments. Keeps navigation and fragment transactions intact.",
+    description = "Disables settings fragment and fade animations and shortens the settings sliding-pane motion to 1ms. Keeps navigation and callbacks intact.",
     default = false
 ) {
     compatibleWith(titaniumCompatibility)
@@ -164,6 +174,8 @@ val titaniumDisableSettingsTransitions = patch(
         sites.forEach { (i, _) ->
             body.replaceInstruction(i, BuilderInstruction11n(Opcode.CONST_4, 3, 0))
         }
+        synchronizeTitaniumSettingsHeader()
+        disableTitaniumSettingsPaneMotion()
     }
 }
 
@@ -206,4 +218,166 @@ val titaniumHideSettingsHelp = patch(
                 "\ninvoke-interface {p0, v0}, ${MENU}->removeItem(I)V"
         })
     }
+}
+
+
+/** Keep the original OverScroller invocation and callbacks, changing only
+ * its duration when its parent is the settings-specific sliding pane. */
+private fun disableTitaniumSettingsPaneMotion() {
+    val owner = "Lbbi;"
+    val target = Fingerprint(definingClass = owner, name = "k",
+        returnType = "Z", parameters = List(4) { "I" }).method
+    val body = checkNotNull(target.implementation)
+    check(body.registerCount == 21 && (target.accessFlags and 8) == 0)
+    val insns = body.instructions
+    val sites = insns.indices.filter { i ->
+        val r = (insns[i] as? ReferenceInstruction)?.reference as? MethodReference
+        val call = insns[i] as? RegisterRangeInstruction
+        insns[i].opcode == Opcode.INVOKE_VIRTUAL_RANGE &&
+            r?.definingClass == "Landroid/widget/OverScroller;" && r.name == "startScroll" &&
+            r.returnType == "V" && r.parameterTypes.map { it.toString() } == List(5) { "I" } &&
+            call?.startRegister == 1 && call.registerCount == 6
+    }
+    check(sites.size == 1)
+    val i = sites.single()
+    val next = insns[i + 2] as? FiveRegisterInstruction
+    val ref = (next as? ReferenceInstruction)?.reference as? MethodReference
+    check(insns[i + 1].opcode == Opcode.CONST_4 &&
+        next?.registerCount == 2 && next.registerC == 0 &&
+        ref?.definingClass == owner && ref.name == "r" && ref.returnType == "V")
+    val clazz = mutableClassDefBy(owner)
+    check(clazz.fields.any { it.name == "v" && it.type == "Landroid/view/ViewGroup;" })
+    val name = "tvgSettingsSettleDuration"
+    val args = listOf(owner, "I")
+    check(clazz.methods.none { it.name == name })
+    val helper = MutableMethod(ImmutableMethod(owner, name,
+        args.map { ImmutableMethodParameter(it, emptySet(), null) }, "I",
+        0x000a, emptySet(), emptySet(), ImmutableMethodImplementation(4,
+            listOf(ImmutableInstruction11x(Opcode.RETURN, 3)), emptyList(), emptyList())))
+    helper.addInstructionsWithLabels(0, """
+        iget-object v0, p0, Lbbi;->v:Landroid/view/ViewGroup;
+        instance-of v1, v0, Lcte;
+        if-eqz v1, :original
+        const v1, 0x7f0109f1
+        invoke-virtual {v0, v1}, Landroid/view/View;->findViewById(I)Landroid/view/View;
+        move-result-object v0
+        if-eqz v0, :original
+        const/4 p1, 0x1
+        :original
+        return p1
+    """.trimIndent())
+    check(clazz.methods.add(helper))
+    // v0 remains the original receiver and v6 the fifth integer argument.
+    target.addInstructions(i, """
+        invoke-static {v0, v6}, Lbbi;->tvgSettingsSettleDuration(Lbbi;I)I
+        move-result v6
+    """.trimIndent())
+}
+
+/** Header navigation separately assigns TRANSIT_FRAGMENT_FADE. Ensure the
+ * new fragment is committed before the settings detail pane is revealed.
+ * Do not reorder transactions in other uses of the generic header class. */
+private fun synchronizeTitaniumSettingsHeader() {
+    val owner = "Lj7c;"
+    val tx = "Lk01;"
+    val pane = "Lcte;"
+    val manager = "Lac6;"
+    val host = "Lua6;"
+    val target = Fingerprint(definingClass = owner, name = "x", returnType = "Z",
+        parameters = listOf("Ly6c;", "Landroidx/preference/Preference;")).method
+    val body = checkNotNull(target.implementation)
+    check(body.registerCount == 10)
+    val insns = body.instructions
+    fun calls(type: String, name: String, args: List<String>) = insns.indices.filter { i ->
+        val r = (insns[i] as? ReferenceInstruction)?.reference as? MethodReference
+        insns[i].opcode == Opcode.INVOKE_VIRTUAL &&
+            r?.definingClass == type && r.name == name && r.returnType == "V" &&
+            r.parameterTypes.map { it.toString() } == args
+    }
+    val opens = calls(pane, "n", emptyList())
+    val commits = calls(tx, "f", emptyList())
+    val replacements = calls(tx, "k", listOf("I", "Lqa6;", "Ljava/lang/String;"))
+    check(opens.size == 1 && commits.size == 2 && replacements.size == 2)
+    val i = opens.single()
+    val j = commits.first()
+    val open = insns[i] as FiveRegisterInstruction
+    val commit = insns[j] as FiveRegisterInstruction
+    check(j == i + 1 && open.registerCount == 1 && open.registerC == 7 &&
+        commit.registerCount == 1 && commit.registerC == 0 &&
+        replacements.first() < i && replacements.last() > j &&
+        insns.any { (it as? NarrowLiteralInstruction)?.narrowLiteral == 0x7f0109f3 } &&
+        insns.any { (it as? NarrowLiteralInstruction)?.narrowLiteral == 0x7f0109f1 })
+    val fade = insns.indices.filter { k ->
+        val op = insns[k]
+        op.opcode == Opcode.CONST_16 &&
+            (op as? NarrowLiteralInstruction)?.narrowLiteral == 0x1003 &&
+            (op as? OneRegisterInstruction)?.registerA == 1
+    }
+    val stores = insns.filter { op ->
+        val f = (op as? ReferenceInstruction)?.reference as? FieldReference
+        op.opcode == Opcode.IPUT && f?.definingClass == tx && f.name == "f" &&
+            f.type == "I" && (op as? TwoRegisterInstruction)?.registerA == 1
+    }
+    check(fade.size == 1 && stores.size == 2 && fade.single() < i)
+    val managerClass = mutableClassDefBy(manager)
+    check(mapOf("b" to "Z", "x" to host, "K" to "Z", "h" to tx).all { (name, type) ->
+        managerClass.fields.any { it.name == name && it.type == type && (it.accessFlags and 1) != 0 }
+    } && mutableClassDefBy(host).fields.any {
+        it.name == "t" && it.type == "Landroid/os/Handler;" && (it.accessFlags and 1) != 0
+    } && mutableClassDefBy(tx).fields.any {
+        it.name == "r" && it.type == manager && (it.accessFlags and 1) != 0
+    })
+    val flush = Fingerprint(definingClass = manager, name = "F", returnType = "V",
+        parameters = emptyList()).method
+    val state = Fingerprint(definingClass = manager, name = "T", returnType = "Z",
+        parameters = emptyList()).method
+    check((flush.accessFlags and 1) != 0 && (state.accessFlags and 1) != 0)
+    val clazz = mutableClassDefBy(owner)
+    val name = "tvgCommitHeaderBeforeOpen"
+    val args = listOf(tx, pane)
+    check(clazz.methods.none { it.name == name })
+    val helper = MutableMethod(ImmutableMethod(owner, name,
+        args.map { ImmutableMethodParameter(it, emptySet(), null) }, "V",
+        0x000a, emptySet(), emptySet(), ImmutableMethodImplementation(6,
+            listOf(ImmutableInstruction10x(Opcode.RETURN_VOID)), emptyList(), emptyList())))
+    helper.addInstructionsWithLabels(0, """
+        const v0, 0x7f0109f1
+        invoke-virtual {p1, v0}, Landroid/view/View;->findViewById(I)Landroid/view/View;
+        move-result-object v0
+        if-eqz v0, :stock
+        invoke-virtual {p0}, Lk01;->f()V
+        iget-object v0, p0, Lk01;->r:Lac6;
+        if-eqz v0, :open
+        iget-boolean v1, v0, Lac6;->b:Z
+        if-nez v1, :open
+        iget-object v1, v0, Lac6;->x:Lua6;
+        if-eqz v1, :open
+        iget-boolean v2, v0, Lac6;->K:Z
+        if-nez v2, :open
+        iget-object v2, v0, Lac6;->h:Lk01;
+        if-nez v2, :open
+        invoke-virtual {v0}, Lac6;->T()Z
+        move-result v2
+        if-nez v2, :open
+        iget-object v1, v1, Lua6;->t:Landroid/os/Handler;
+        if-eqz v1, :open
+        invoke-virtual {v1}, Landroid/os/Handler;->getLooper()Landroid/os/Looper;
+        move-result-object v1
+        invoke-static {}, Landroid/os/Looper;->myLooper()Landroid/os/Looper;
+        move-result-object v2
+        if-ne v1, v2, :open
+        invoke-virtual {v0}, Lac6;->F()V
+        :open
+        invoke-virtual {p1}, Lcte;->n()V
+        return-void
+        :stock
+        invoke-virtual {p1}, Lcte;->n()V
+        invoke-virtual {p0}, Lk01;->f()V
+        return-void
+    """.trimIndent())
+    check(clazz.methods.add(helper))
+    body.replaceInstruction(fade.single(), BuilderInstruction11n(Opcode.CONST_4, 1, 0))
+    body.replaceInstruction(i, BuilderInstruction10x(Opcode.NOP))
+    body.replaceInstruction(j, BuilderInstruction35c(Opcode.INVOKE_STATIC,
+        2, 0, 7, 0, 0, 0, ImmutableMethodReference(owner, name, args, "V")))
 }
