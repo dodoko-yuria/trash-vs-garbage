@@ -225,16 +225,25 @@ val titaniumCustomMenuCorners = patch(
         title = "Menu corner radius", description = "Corner radius of the browser menu.", required = true)
     execute {
         val radiusDp = radius ?: 8
-        check(radiusDp in 0..24)
+        check(radiusDp in 0..24) { "Invalid Titanium menu corner radius: $radiusDp dp" }
         val target = Fingerprint(definingClass = POPUP_LAYOUT, name = "b",
             returnType = "Landroid/view/ViewGroup;",
             parameters = listOf("Landroid/view/ContextThemeWrapper;", "Z")).method
         val body = checkNotNull(target.implementation)
         check(body.registerCount == 5 && (target.accessFlags and 8) != 0 &&
             body.instructions.any { (it as? NarrowLiteralInstruction)?.narrowLiteral == 0x7f0e0064 } &&
-            body.instructions.any { (it as? NarrowLiteralInstruction)?.narrowLiteral == 0x7f01011c })
-        val index = body.instructions.indices.single { body.instructions[it].opcode == Opcode.RETURN_OBJECT }
-        check((body.instructions[index] as OneRegisterInstruction).registerA == 1)
+            body.instructions.any { (it as? NarrowLiteralInstruction)?.narrowLiteral == 0x7f01011c }) {
+            "Titanium menu layout fingerprint changed (Lp70.b)"
+        }
+        val returns = body.instructions.indices.filter { body.instructions[it].opcode == Opcode.RETURN_OBJECT }
+        check(returns.size == 1) { "Expected one Titanium menu layout return, found ${returns.size}" }
+        val index = returns.single()
+        // The returned ViewGroup is verifier-proven to be a reference at this
+        // instruction. Use its actual register instead of assuming v1.
+        val resultRegister = (body.instructions[index] as OneRegisterInstruction).registerA
+        check(resultRegister in 0 until body.registerCount && resultRegister <= 15) {
+            "Unsupported Titanium menu return register v$resultRegister"
+        }
         val name = "tvgRoundMenu"
         val clazz = mutableClassDefBy(POPUP_LAYOUT)
         check(clazz.methods.none { it.name == name })
@@ -282,8 +291,9 @@ val titaniumCustomMenuCorners = patch(
         """.trimIndent())
         check(clazz.methods.add(helper))
         body.replaceInstruction(index, BuilderInstruction35c(Opcode.INVOKE_STATIC,
-            1, 1, 0, 0, 0, 0, ImmutableMethodReference(POPUP_LAYOUT, name, listOf(VIEW), "V")))
-        target.addInstructions(index + 1, "return-object v1")
+            1, resultRegister, 0, 0, 0, 0,
+            ImmutableMethodReference(POPUP_LAYOUT, name, listOf(VIEW), "V")))
+        target.addInstructions(index + 1, "return-object v$resultRegister")
 
         val popup = Fingerprint(definingClass = POPUP, name = "l",
             parameters = listOf("Landroid/view/ContextThemeWrapper;", VIEW, "Z",
@@ -292,11 +302,13 @@ val titaniumCustomMenuCorners = patch(
         val pb = checkNotNull(popup.implementation)
         check(pb.registerCount == 30 && pb.instructions.any {
             (it as? NarrowLiteralInstruction)?.narrowLiteral == 0x7f090613
-        })
+        }) { "Titanium low-end menu background fingerprint changed (Lh80.l)" }
         val sites = popup.polishCalls(VIEW, "setBackground", "V", listOf(DRAWABLE))
-        check(sites.size == 1)
+        check(sites.size == 1) { "Expected one menu background call, found ${sites.size}" }
         val call = pb.instructions[sites.single()] as FiveRegisterInstruction
-        check(call.registerCount == 2 && call.registerC == 5 && call.registerD == 12)
+        check(call.registerCount == 2 && call.registerC == 5 && call.registerD == 12) {
+            "Titanium menu background invoke registers changed: v${call.registerC}, v${call.registerD}"
+        }
         val keep = "tvgKeepMenuShape"
         val args = listOf(VIEW, DRAWABLE)
         val pc = mutableClassDefBy(POPUP)
