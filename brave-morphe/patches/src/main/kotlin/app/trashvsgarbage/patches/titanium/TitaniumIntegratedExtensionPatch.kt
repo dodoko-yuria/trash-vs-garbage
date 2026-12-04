@@ -154,9 +154,9 @@ val titaniumIntegratedExtension = patch(
             if-eqz v0, :handled
             check-cast v2, Llo2;
             new-instance v3, $LOAD
-            const/4 v0, 0x0
+            const/4 v0, 0x6
             invoke-direct {v3, v0, v1}, $LOAD-><init>(ILjava/lang/String;)V
-            const/4 v4, 0x5
+            const/4 v4, 0x2
             const/4 v5, 0x0
             const/4 v6, 0x0
             invoke-virtual {v2, v3, v4, v5, v6}, Llo2;->l(${LOAD}I${TAB}Landroid/content/Intent;)$TAB
