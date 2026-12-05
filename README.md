@@ -90,3 +90,7 @@ Target: original Titanium 158.0.8127.107 ARM64 (`io.github.jqssun.helium`). The 
 `Titanium: Improve Speed Dial` is opt-in and reduces new-tab shortcut outer margins without changing tile pitch. `Titanium: Disable built-in password manager` is enabled by default for Titanium; it turns off built-in password saving, selects Android Autofill when allowed, and hides the built-in manager preference. Existing password data, provider availability checks, addresses and payments are retained. The system autofill provider must be configured separately. Runtime validation pending.
 
 The experimental Integrated extension, Test manifest repack and Test native extraction patches are removed. Titanium's original extension mechanism remains unchanged by the bundle's own patches.
+
+### Titanium Russian UI
+
+The existing opt-in Russian settings translations patch now adds 337 missing Android strings and 63 Chromium Russian DataPack entries from the audited .107 APK. Only Russian locale resources are changed; third-party extensions, untranslated enterprise policy descriptions and remaining internal text are outside this pass. No patch-manager localization or DEX text interception. Device validation pending.
