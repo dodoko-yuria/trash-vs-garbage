@@ -66,7 +66,19 @@ def stage(source, output):
     shutil.copytree(PROJECT, output, ignore=shutil.ignore_patterns(".gradle", "build", ".git", "*.apk", "*.mpp"))
     dest = output / PACKAGE
     shutil.copytree(source / PACKAGE, dest)
+    # Only import Brave, Chromium-family support, universal patches and
+    # their shared helpers. The upstream snapshot remains pinned. Local
+    # TVG patches live in a different package and are not filtered.
+    keep = {"brave", "chromium", "universal", "shared"}
+    directories = {p.name for p in dest.iterdir() if p.is_dir()}
+    if not {"brave", "universal", "shared"}.issubset(directories):
+        raise RuntimeError(f"Unexpected Kveld package layout: {sorted(directories)}")
+    removed = sorted(directories - keep)
+    for name in removed:
+        shutil.rmtree(dest / name)
+    # Retain shared Android extension sources for retained patch dependencies.
     shutil.copytree(source / "extensions", output / "extensions")
+    print(f"Excluded Kveld app-specific packages: {', '.join(removed)}")
     credits = output / "third-party" / "kveld"
     credits.mkdir(parents=True)
     for name in ("LICENSE", "NOTICE", "README.md", "patches-list.json"):
@@ -127,11 +139,12 @@ def stage(source, output):
         "Original project: https://codeberg.org/kveld9/kveld-morphe-patches\n"
         "Copyright and license: see upstream LICENSE and NOTICE.\n\n"
         "Changes: omit Brave Origin (conflicts with TVG debloat), use TVG Brave compatibility "
-        "and native extraction, make new Brave patches opt-in. Other upstream patch "
-        "sources, extension sources and option defaults are retained. The copied "
+        "and native extraction, make new Brave patches opt-in. Import only Brave, "
+        "Chromium, universal and shared Kotlin packages; retain shared extension "
+        "sources and option defaults. Excluded packages: " + ", ".join(removed) + ". The copied "
         "patches-list.json and README are upstream references, not the combined catalog.\n"
     )
-    print(f"Staged Kveld {LOCK['version']}: {LOCK['catalog_patches'] - 1} upstream catalog entries retained; "
+    print(f"Staged Kveld {LOCK['version']}: Brave and universal subset; "
           f"{changed} Brave defaults changed to opt-in.")
 
 

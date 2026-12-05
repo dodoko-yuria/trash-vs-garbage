@@ -26,7 +26,7 @@ A hidden shared native extraction dependency follows Kveld's approach
 
 ## Kveld integration
 
-The unified build includes Kveld 2.12.1. Upstream Brave Origin is excluded; our Hide Brave Origins remains authoritative. New Kveld Brave patches are opt-in. Block Telemetry covers upstream native endpoints; the local Disable Telemetry controls local preferences and Firebase. Avoid unnecessary duplicate crash-upload hooks. Keep Hide Top Sites disabled when using Improve Speed Dial. Combined runtime behavior is not yet verified; test optional native slimming separately. Do not load the standalone Kveld source alongside this MPP.
+The unified build includes the Brave and universal subset of Kveld 2.12.1, with shared Chromium/helper code. Other upstream application-specific packages are excluded. Local TVG patches are retained. Upstream Brave Origin is excluded; our Hide Brave Origins remains authoritative. New Kveld Brave patches are opt-in. Block Telemetry covers upstream native endpoints; the local Disable Telemetry controls local preferences and Firebase. Avoid unnecessary duplicate crash-upload hooks. Keep Hide Top Sites disabled when using Improve Speed Dial. Combined runtime behavior is not yet verified; test optional native slimming separately. Do not load the standalone Kveld source alongside this MPP.
 
 ## Build and installation
 

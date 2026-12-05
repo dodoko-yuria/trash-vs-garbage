@@ -78,7 +78,7 @@ jobs:
           meta = {
               "version": v,
               "created_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
-              "description": "Trash Vs Garbage — Kveld 2.12.1 integration, Brave 1.100.59 ARM64, Titanium 158.0.8127.107 ARM64, Obtainium 1.7.5, Gboard Lite, TikTok, TikTok Lite and universal patches.",
+              "description": "Trash Vs Garbage — Kveld 2.12.1 Brave and universal subset; local Brave 1.100.59 ARM64, Titanium 158.0.8127.107 ARM64 and Obtainium 1.7.5 patches.",
               "download_url": f"{base}/releases/download/v{v}/patches-{v}.mpp",
               "signature_download_url": "",
           }
@@ -140,12 +140,12 @@ jobs:
           - Titanium 158.0.8127.107 (ARM64): optional UI and privacy patches; migrated fingerprints, runtime validation pending.
 
           Import the single MPP into Morphe Manager. Select only the patches for the original app you are patching.
-          Includes Kveld 2.12.1 (pinned commit 568c5cadc01b9f5fb93f9680281b60f672649425), Gboard Lite, TikTok, TikTok Lite and universal patches. Upstream Brave Origin is omitted because it conflicts with Hide Brave Origins. New Brave patches are opt-in. Existing TVG defaults remain unchanged. Do not load the standalone Kveld bundle alongside this one; re-select patches in Manager.
+          Includes only Brave and universal patches from Kveld 2.12.1 (pinned commit 568c5cadc01b9f5fb93f9680281b60f672649425), with shared Chromium helpers. Gboard Lite, TikTok and TikTok Lite are excluded. Experimental Titanium extension integration and repack diagnostics are removed; local TVG patches otherwise remain. Upstream Brave Origin is omitted because it conflicts with Hide Brave Origins. New Brave patches are opt-in. Existing TVG defaults remain unchanged. Do not load the standalone Kveld bundle alongside this one; re-select patches in Manager.
           Use Clean New Tab without Hide Top Sites if using Speed Dial. Do not combine the two telemetry patches unnecessarily; native trimming and broad universal patches require separate testing. Corresponding source, upstream license and notices are included in sources-*.tar.gz.
 
           ## Validation
           The MPP was compiled and the Obtainium patch was applied in CI. This does not certify Android runtime behavior.
-          Combined Brave, Gboard Lite, TikTok, TikTok Lite and universal patches have not been runtime-tested in this integration.
+          Combined Brave, Titanium and universal patches require Android runtime regression testing.
           No repackaged APKs or signing keys are distributed.
           NOTES
           gh release create "$tag" dist/* --target "$GITHUB_SHA" \

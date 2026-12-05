@@ -2,7 +2,7 @@ group = "app.trashvsgarbage"
 patches {
     about {
         name = "Trash Vs Garbage"
-        description = "Kveld patches and Trash Vs Garbage additions for Brave, Obtainium, Gboard Lite, TikTok and Android apps"
+        description = "Kveld Brave and universal patches, with Trash Vs Garbage additions for Brave, Titanium and Obtainium"
         source = "https://github.com/dodoko-yuria/trash-vs-garbage"
         author = "dodoko-yuria"
         contact = "https://github.com/dodoko-yuria/trash-vs-garbage/issues"
