@@ -8,6 +8,7 @@ import app.morphe.patcher.patch.patch
 import app.morphe.patcher.util.proxy.mutableTypes.MutableMethod
 import com.android.tools.smali.dexlib2.Opcode
 import com.android.tools.smali.dexlib2.builder.instruction.BuilderInstruction11n
+import com.android.tools.smali.dexlib2.builder.instruction.BuilderInstruction10x
 import com.android.tools.smali.dexlib2.iface.instruction.FiveRegisterInstruction
 import com.android.tools.smali.dexlib2.iface.instruction.NarrowLiteralInstruction
 import com.android.tools.smali.dexlib2.iface.instruction.OneRegisterInstruction
@@ -35,11 +36,12 @@ private const val RES = "Landroid/content/res/Resources;"
 @Suppress("unused")
 val titaniumImproveSpeedDial = patch(
     name = "Titanium: Improve Speed Dial",
-    description = "Reduces the top margin of new-tab shortcuts by up to 20dp and removes their outer horizontal margins. Preserves tile sizes, labels and scrolling.",
+    description = "Reduces the top margin of new-tab shortcuts by up to 20dp and removes their outer horizontal margins. Removes permanent shortcut and strip backgrounds while preserving tile sizes, labels and scrolling.",
     default = false
 ) {
     compatibleWith(titaniumCompatibility)
     execute {
+        flattenTitaniumSpeedDial()
         val clazz = mutableClassDefBy(NTP)
         val inflate = Fingerprint(definingClass = NTP, name = "onFinishInflate",
             returnType = "V", parameters = emptyList(),
@@ -70,6 +72,7 @@ val titaniumImproveSpeedDial = patch(
             0x000a, emptySet(), emptySet(), ImmutableMethodImplementation(6,
                 listOf(ImmutableInstruction10x(Opcode.RETURN_VOID)), emptyList(), emptyList())))
         helper.addInstructionsWithLabels(0, """
+            invoke-static {p0}, ${NTP}->tvgFlatShortcutStrip(${VIEW})V
             invoke-virtual {p0}, ${VIEW}->getLayoutParams()${PARAMS}
             move-result-object v0
             instance-of v1, v0, ${MARGINS}
@@ -201,4 +204,137 @@ val titaniumImproveSpeedDial = patch(
         t.replaceInstruction(calls.single(), BuilderInstruction35c(Opcode.INVOKE_STATIC,
             2, 4, 5, 0, 0, 0, ImmutableMethodReference(owner, topName, args, "I")))
     }
+}
+
+/** Remove the audited static surfaces only. The site strip layout is a
+ * HorizontalScrollView, optionally nested under the combined NTP container.
+ * Tile icon circle is a separate View, not the favicon ImageView. */
+private fun flattenTitaniumSpeedDial() {
+    val drawable = "Landroid/graphics/drawable/Drawable;"
+    val tile = "Lorg/chromium/chrome/browser/suggestions/tile/SuggestionsTileView;"
+    val stripClass = mutableClassDefBy(NTP)
+    val stripName = "tvgFlatShortcutStrip"
+    check(stripClass.methods.none { it.name == stripName })
+    val strip = MutableMethod(ImmutableMethod(NTP, stripName,
+        listOf(ImmutableMethodParameter(VIEW, emptySet(), null)), "V", 0x000a,
+        emptySet(), emptySet(), ImmutableMethodImplementation(7,
+            listOf(ImmutableInstruction10x(Opcode.RETURN_VOID)), emptyList(), emptyList())))
+    strip.addInstructionsWithLabels(0, """
+        instance-of v0, p0, Landroid/widget/HorizontalScrollView;
+        if-nez v0, :clear
+        const v0, 0x7f010861
+        invoke-virtual {p0, v0}, $VIEW->findViewById(I)$VIEW
+        move-result-object p0
+        instance-of v0, p0, Landroid/widget/HorizontalScrollView;
+        if-eqz v0, :done
+        :clear
+        invoke-virtual {p0}, $VIEW->getPaddingLeft()I
+        move-result v1
+        invoke-virtual {p0}, $VIEW->getPaddingTop()I
+        move-result v2
+        invoke-virtual {p0}, $VIEW->getPaddingRight()I
+        move-result v3
+        invoke-virtual {p0}, $VIEW->getPaddingBottom()I
+        move-result v4
+        const/4 v0, 0x0
+        invoke-virtual {p0, v0}, $VIEW->setBackground($drawable)V
+        invoke-virtual {p0, v1, v2, v3, v4}, $VIEW->setPadding(IIII)V
+        :done
+        return-void
+    """.trimIndent())
+    check(stripClass.methods.add(strip))
+
+    val init = Fingerprint(definingClass = tile, name = "onFinishInflate",
+        returnType = "V", parameters = emptyList()).method
+    val ib = checkNotNull(init.implementation)
+    check(ib.registerCount == 3 && ib.instructions.any {
+        (it as? NarrowLiteralInstruction)?.narrowLiteral == 0x7f010d77
+    })
+    val store = ib.instructions.indices.single { i ->
+        val op = ib.instructions[i]
+        val f = (op as? ReferenceInstruction)?.reference as? FieldReference
+        op.opcode == Opcode.IPUT_OBJECT && f?.definingClass == tile &&
+            f.name == "x" && f.type == VIEW
+    }
+    val iput = ib.instructions[store] as TwoRegisterInstruction
+    check(iput.registerA == 0 && iput.registerB == 2 &&
+        ib.instructions[store + 1].opcode == Opcode.NEW_INSTANCE)
+    // v1 is overwritten by the stock Xad constructor argument before use.
+    init.addInstructionsWithLabels(store + 1, """
+        if-eqz v0, :done
+        const/4 v1, 0x0
+        invoke-virtual {v0, v1}, $VIEW->setBackground($drawable)V
+        :done
+        nop
+    """.trimIndent())
+
+    // The Add tile factory replaces that same decorative circle after inflation.
+    val add = Fingerprint(definingClass = "Li31;", name = "a", returnType = VIEW,
+        parameters = listOf("Landroid/view/ViewGroup;")).method
+    val ab = checkNotNull(add.implementation)
+    check(ab.registerCount == 4 && ab.instructions.any {
+        (it as? NarrowLiteralInstruction)?.narrowLiteral == 0x7f010d77
+    } && ab.instructions.any {
+        (it as? NarrowLiteralInstruction)?.narrowLiteral == 0x7f090735
+    })
+    val addSite = ab.instructions.indices.single { i ->
+        val op = ab.instructions[i]
+        val r = (op as? ReferenceInstruction)?.reference as? MethodReference
+        op.opcode == Opcode.INVOKE_VIRTUAL && r?.definingClass == VIEW &&
+            r.name == "setBackground" && r.parameterTypes.map { it.toString() } == listOf(drawable)
+    }
+    ab.replaceInstruction(addSite, BuilderInstruction10x(Opcode.NOP))
+
+    // Tile binder installs a two-layer background: layer 0 is stock theme
+    // feedback; layer 1 is the ColorDrawable state list with a resting fill.
+    // Keep the first layer and discard only that second permanent fill.
+    val owner = "Ljq9;"
+    val binder = Fingerprint(definingClass = owner, name = "d", returnType = "V",
+        parameters = List(3) { "Ljava/lang/Object;" }).method
+    val bb = checkNotNull(binder.implementation)
+    check(bb.registerCount == 9)
+    val site = bb.instructions.indices.single { i ->
+        val op = bb.instructions[i]
+        val r = (op as? ReferenceInstruction)?.reference as? MethodReference
+        op.opcode == Opcode.INVOKE_VIRTUAL && r?.definingClass == VIEW &&
+            r.name == "setBackground" && r.parameterTypes.map { it.toString() } == listOf(drawable)
+    }
+    val prev = (bb.instructions[site - 2] as? ReferenceInstruction)?.reference as? MethodReference
+    check(prev?.definingClass == "Lnoa;" && prev.name == "e" &&
+        prev.returnType == "Landroid/graphics/drawable/LayerDrawable;" &&
+        bb.instructions[site - 1].opcode == Opcode.MOVE_RESULT_OBJECT)
+    val clazz = mutableClassDefBy(owner)
+    val name = "tvgFlatTileBackground"
+    val args = listOf(VIEW, drawable)
+    check(clazz.methods.none { it.name == name })
+    val helper = MutableMethod(ImmutableMethod(owner, name,
+        args.map { ImmutableMethodParameter(it, emptySet(), null) }, "V",
+        0x000a, emptySet(), emptySet(), ImmutableMethodImplementation(5,
+            listOf(ImmutableInstruction10x(Opcode.RETURN_VOID)), emptyList(), emptyList())))
+    helper.addInstructionsWithLabels(0, """
+        instance-of v0, p1, Landroid/graphics/drawable/LayerDrawable;
+        if-eqz v0, :stock
+        check-cast p1, Landroid/graphics/drawable/LayerDrawable;
+        invoke-virtual {p1}, Landroid/graphics/drawable/LayerDrawable;->getNumberOfLayers()I
+        move-result v0
+        const/4 v1, 0x2
+        if-ne v0, v1, :stock
+        const/4 v0, 0x1
+        invoke-virtual {p1, v0}, Landroid/graphics/drawable/LayerDrawable;->getDrawable(I)$drawable
+        move-result-object v1
+        instance-of v2, v1, Landroid/graphics/drawable/StateListDrawable;
+        if-eqz v2, :stock
+        new-instance v1, Landroid/graphics/drawable/ColorDrawable;
+        const/4 v2, 0x0
+        invoke-direct {v1, v2}, Landroid/graphics/drawable/ColorDrawable;-><init>(I)V
+        invoke-virtual {p1, v0, v1}, Landroid/graphics/drawable/LayerDrawable;->setDrawable(I$drawable)V
+        :stock
+        invoke-virtual {p0, p1}, $VIEW->setBackground($drawable)V
+        return-void
+    """.trimIndent())
+    check(clazz.methods.add(helper))
+    val old = bb.instructions[site] as FiveRegisterInstruction
+    check(old.registerCount == 2 && old.registerC == 7 && old.registerD == 5)
+    bb.replaceInstruction(site, BuilderInstruction35c(Opcode.INVOKE_STATIC, 2,
+        old.registerC, old.registerD, 0, 0, 0, ImmutableMethodReference(owner, name, args, "V")))
 }

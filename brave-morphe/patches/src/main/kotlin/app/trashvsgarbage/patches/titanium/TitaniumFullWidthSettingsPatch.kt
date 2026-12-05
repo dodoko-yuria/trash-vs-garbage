@@ -35,7 +35,7 @@ private val detailArgs = listOf(VIEW, STYLE)
 @Suppress("unused")
 val titaniumFullWidthSettings = patch(
     name = "Titanium: Full-width settings",
-    description = "Removes the outer horizontal row margins in the main and detail settings panes, keeping stock content padding and vertical spacing.",
+    description = "Removes the outer horizontal row margins in the main and detail settings panes, keeping content padding and vertical spacing; removes permanent card fills while retaining ripple feedback.",
     default = false
 ) {
     compatibleWith(titaniumCompatibility)
@@ -78,6 +78,8 @@ val titaniumFullWidthSettings = patch(
         // v3 and v4 are already the original integer margin arguments.
         body.replaceInstruction(i - 3, BuilderInstruction11n(Opcode.CONST_4, 3, 0))
         body.replaceInstruction(i - 1, BuilderInstruction11n(Opcode.CONST_4, 4, 0))
+
+        flattenTitaniumSettingsRows()
 
         // The shared hd3.b routine is also used outside Settings. Replace
         // only its two callers within the settings-specific detail decorator.
@@ -171,5 +173,97 @@ val titaniumFullWidthSettings = patch(
                 Opcode.INVOKE_STATIC, 2, old.registerC, old.registerD, 0, 0, 0, ref
             ))
         }
+    }
+}
+
+/** Restrict changes to Ljyd/Ed3 settings decorators. The stock hd3.d
+ * factory builds RippleDrawable(content GradientDrawable, mask GradientDrawable).
+ * Clear only the content layer, leaving its mask and ripple color intact.
+ * Do not change the shared factory or global theme. */
+private fun flattenTitaniumSettingsRows() {
+    val drawable = "Landroid/graphics/drawable/Drawable;"
+    val ripple = "Landroid/graphics/drawable/RippleDrawable;"
+    val gradient = "Landroid/graphics/drawable/GradientDrawable;"
+    val mainClass = mutableClassDefBy(MAIN)
+    val name = "tvgFlatSettingsBackground"
+    val args = listOf(VIEW, drawable)
+    check(mainClass.methods.none { it.name == name })
+    val helper = MutableMethod(ImmutableMethod(MAIN, name,
+        args.map { ImmutableMethodParameter(it, emptySet(), null) }, "V",
+        0x0009, emptySet(), emptySet(), ImmutableMethodImplementation(5,
+            listOf(ImmutableInstruction10x(Opcode.RETURN_VOID)), emptyList(), emptyList())))
+    helper.addInstructionsWithLabels(0, """
+        instance-of v0, p1, $ripple
+        if-eqz v0, :stock
+        invoke-virtual {p1}, $drawable->mutate()$drawable
+        move-result-object p1
+        check-cast p1, $ripple
+        invoke-virtual {p1}, $ripple->getNumberOfLayers()I
+        move-result v0
+        const/4 v1, 0x2
+        if-ne v0, v1, :stock
+        const/4 v0, 0x0
+        invoke-virtual {p1, v0}, $ripple->getDrawable(I)$drawable
+        move-result-object v1
+        instance-of v2, v1, $gradient
+        if-eqz v2, :stock
+        check-cast v1, $gradient
+        invoke-virtual {v1, v0}, $gradient->setColor(I)V
+        :stock
+        invoke-virtual {p0, p1}, $VIEW->setBackground($drawable)V
+        return-void
+    """.trimIndent())
+    check(mainClass.methods.add(helper))
+    val ref = ImmutableMethodReference(MAIN, name, args, "V")
+    val drawArgs = listOf("Landroid/graphics/Canvas;", RECYCLER, "Lwwc;")
+    val main = Fingerprint(definingClass = MAIN, name = "h", returnType = "V",
+        parameters = drawArgs).method
+    val mb = checkNotNull(main.implementation)
+    check(mb.registerCount == 12)
+    val sites = mb.instructions.mapIndexedNotNull { i, op ->
+        val r = (op as? ReferenceInstruction)?.reference as? MethodReference
+        i.takeIf { op.opcode == Opcode.INVOKE_VIRTUAL && op is FiveRegisterInstruction &&
+            r?.definingClass == VIEW && r.name == "setBackground" && r.returnType == "V" &&
+            r.parameterTypes.map { it.toString() } == listOf(drawable) }
+    }
+    check(sites.size == 5) { "Titanium main settings background sites changed" }
+    sites.forEach { index ->
+        val old = mb.instructions[index] as FiveRegisterInstruction
+        check(old.registerCount == 2 && old.registerC == 3)
+        mb.replaceInstruction(index, BuilderInstruction35c(Opcode.INVOKE_STATIC, 2,
+            old.registerC, old.registerD, 0, 0, 0, ref))
+    }
+    val detailClass = mutableClassDefBy(DETAIL)
+    val detailName = "tvgFlatDetailBackground"
+    check(detailClass.methods.none { it.name == detailName })
+    val detailHelper = MutableMethod(ImmutableMethod(DETAIL, detailName,
+        detailArgs.map { ImmutableMethodParameter(it, emptySet(), null) }, "V",
+        0x000a, emptySet(), emptySet(), ImmutableMethodImplementation(3,
+            listOf(ImmutableInstruction10x(Opcode.RETURN_VOID)), emptyList(), emptyList())))
+    detailHelper.addInstructionsWithLabels(0, """
+        invoke-static {p0, p1}, Lhd3;->a($VIEW$STYLE)V
+        invoke-virtual {p0}, $VIEW->getBackground()$drawable
+        move-result-object v0
+        invoke-static {p0, v0}, $MAIN->$name($VIEW$drawable)V
+        return-void
+    """.trimIndent())
+    check(detailClass.methods.add(detailHelper))
+    val detail = Fingerprint(definingClass = DETAIL, name = "h", returnType = "V",
+        parameters = drawArgs).method
+    val db = checkNotNull(detail.implementation)
+    check(db.registerCount == 10)
+    val detailSites = db.instructions.mapIndexedNotNull { i, op ->
+        val r = (op as? ReferenceInstruction)?.reference as? MethodReference
+        i.takeIf { op.opcode == Opcode.INVOKE_STATIC && op is FiveRegisterInstruction &&
+            r?.definingClass == "Lhd3;" && r.name == "a" && r.returnType == "V" &&
+            r.parameterTypes.map { it.toString() } == detailArgs }
+    }
+    check(detailSites.size == 2) { "Titanium detail settings background sites changed" }
+    val detailRef = ImmutableMethodReference(DETAIL, detailName, detailArgs, "V")
+    detailSites.forEach { index ->
+        val old = db.instructions[index] as FiveRegisterInstruction
+        check(old.registerCount == 2)
+        db.replaceInstruction(index, BuilderInstruction35c(Opcode.INVOKE_STATIC, 2,
+            old.registerC, old.registerD, 0, 0, 0, detailRef))
     }
 }

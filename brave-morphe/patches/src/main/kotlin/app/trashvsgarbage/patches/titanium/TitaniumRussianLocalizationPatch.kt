@@ -1,5 +1,19 @@
 package app.trashvsgarbage.patches.titanium
 
+import app.morphe.patcher.Fingerprint
+import app.morphe.patcher.extensions.InstructionExtensions.addInstructionsWithLabels
+import app.morphe.patcher.patch.mutableClassDefBy
+import app.morphe.patcher.util.proxy.mutableTypes.MutableMethod
+import com.android.tools.smali.dexlib2.Opcode
+import com.android.tools.smali.dexlib2.builder.instruction.BuilderInstruction35c
+import com.android.tools.smali.dexlib2.iface.instruction.FiveRegisterInstruction
+import com.android.tools.smali.dexlib2.iface.instruction.ReferenceInstruction
+import com.android.tools.smali.dexlib2.iface.reference.MethodReference
+import com.android.tools.smali.dexlib2.immutable.ImmutableMethod
+import com.android.tools.smali.dexlib2.immutable.ImmutableMethodImplementation
+import com.android.tools.smali.dexlib2.immutable.ImmutableMethodParameter
+import com.android.tools.smali.dexlib2.immutable.instruction.ImmutableInstruction10x
+import com.android.tools.smali.dexlib2.immutable.reference.ImmutableMethodReference
 import app.morphe.patcher.patch.document
 import app.morphe.patcher.patch.patch
 import app.morphe.patcher.patch.resourceFile
@@ -103,6 +117,7 @@ val titaniumRussianSettings = patch(
             checked.entries.keys == russian.entries.keys &&
             checked.entries.all { (id, bytes) -> bytes.contentEquals(russian.entries.getValue(id)) })
         russianFile.writeBytes(packed)
+        localizeTitaniumPreferenceBinding()
     }
 }
 
@@ -882,3 +897,94 @@ private val chromiumRussian = mapOf(
     40550 to "Пользовательский агент",
     51218 to "посещено"
 )
+
+/** A small fallback for titles/summaries materialized as CharSequence by
+ * stock preferences. Developer options is a literal in the target DEX.
+ * All other text, including styled spans and user-provided strings, passes
+ * through unchanged unless it exactly matches an audited English label. */
+private fun localizeTitaniumPreferenceBinding() {
+    val owner = "Landroidx/preference/Preference;"
+    val textView = "Landroid/widget/TextView;"
+    val args = listOf(textView, "Ljava/lang/CharSequence;")
+    val target = Fingerprint(definingClass = owner, name = "x", returnType = "V",
+        parameters = listOf("Lw7c;")).method
+    val body = checkNotNull(target.implementation)
+    check(body.registerCount == 10 && (target.accessFlags and 8) == 0)
+    val sites = body.instructions.mapIndexedNotNull { i, op ->
+        val call = op as? FiveRegisterInstruction
+        val r = (op as? ReferenceInstruction)?.reference as? MethodReference
+        i.takeIf { op.opcode == Opcode.INVOKE_VIRTUAL && call?.registerCount == 2 &&
+            r?.definingClass == textView && r.name == "setText" && r.returnType == "V" &&
+            r.parameterTypes.map { it.toString() } == listOf("Ljava/lang/CharSequence;") }
+    }
+    check(sites.size == 2) { "Titanium preference text binding changed" }
+    val clazz = mutableClassDefBy(owner)
+    val name = "tvgRussianPreferenceText"
+    check(clazz.methods.none { it.name == name })
+    val helper = MutableMethod(ImmutableMethod(owner, name,
+        args.map { ImmutableMethodParameter(it, emptySet(), null) }, "V", 0x000a,
+        emptySet(), emptySet(), ImmutableMethodImplementation(5,
+            listOf(ImmutableInstruction10x(Opcode.RETURN_VOID)), emptyList(), emptyList())))
+    val dictionary = listOf(
+        "Developer options" to "Для разработчиков",
+        "About Titanium" to "О Titanium",
+        "Don't persist tabs between browsing sessions" to "Не сохранять вкладки между сеансами работы браузера",
+        "Open links navigated by external apps in incognito tabs" to "Открывать ссылки из других приложений во вкладках инкогнито",
+        "When you type in the address bar or search box, Titanium sends what you type to your default search engine to get better suggestions. This is off in Incognito." to "При вводе текста в адресной или поисковой строке Titanium отправляет его поисковой системе по умолчанию для улучшения подсказок. В режиме инкогнито функция отключена.",
+        "Close tabs on exit" to "Закрывать вкладки при выходе",
+        "Cross-origin referrer policy" to "Политика передачи источника перехода между сайтами",
+        "Disable cross-origin referrer" to "Не передавать источник перехода между сайтами",
+        "Reduce cross-origin referrer" to "Ограничивать передачу источника перехода между сайтами",
+        "Open external links in incognito" to "Открывать внешние ссылки в режиме инкогнито",
+        "WebRTC IP handling policy" to "Политика обработки IP-адресов WebRTC",
+        "Disable non-proxied UDP" to "Отключить UDP в обход прокси",
+        "Default public and private interfaces" to "Общедоступные и частные интерфейсы по умолчанию",
+        "Default public interface only" to "Только общедоступный интерфейс по умолчанию",
+        "Lock Incognito windows when you leave Titanium" to "Блокировать окна инкогнито при выходе из Titanium"
+    )
+    fun quote(s: String) = "\"" + s.replace("\\", "\\\\").replace("\"", "\\\"") + "\""
+    val tests = dictionary.mapIndexed { i, (from, to) ->
+        """
+            const-string v1, ${quote(from)}
+            invoke-virtual {v1, v0}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
+            move-result v2
+            if-eqz v2, :next_$i
+            const-string p1, ${quote(to)}
+            goto :stock
+            :next_$i
+            nop
+        """.trimIndent()
+    }.joinToString("\n")
+    helper.addInstructionsWithLabels(0, """
+        if-eqz p1, :stock
+        invoke-virtual {p0}, Landroid/view/View;->getResources()Landroid/content/res/Resources;
+        move-result-object v0
+        invoke-virtual {v0}, Landroid/content/res/Resources;->getConfiguration()Landroid/content/res/Configuration;
+        move-result-object v0
+        invoke-virtual {v0}, Landroid/content/res/Configuration;->getLocales()Landroid/os/LocaleList;
+        move-result-object v0
+        const/4 v1, 0x0
+        invoke-virtual {v0, v1}, Landroid/os/LocaleList;->get(I)Ljava/util/Locale;
+        move-result-object v0
+        if-eqz v0, :stock
+        invoke-virtual {v0}, Ljava/util/Locale;->getLanguage()Ljava/lang/String;
+        move-result-object v0
+        const-string v1, "ru"
+        invoke-virtual {v1, v0}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
+        move-result v0
+        if-eqz v0, :stock
+        invoke-interface {p1}, Ljava/lang/CharSequence;->toString()Ljava/lang/String;
+        move-result-object v0
+        $tests
+        :stock
+        invoke-virtual {p0, p1}, Landroid/widget/TextView;->setText(Ljava/lang/CharSequence;)V
+        return-void
+    """.trimIndent())
+    check(clazz.methods.add(helper))
+    val ref = ImmutableMethodReference(owner, name, args, "V")
+    sites.forEach { index ->
+        val old = body.instructions[index] as FiveRegisterInstruction
+        body.replaceInstruction(index, BuilderInstruction35c(Opcode.INVOKE_STATIC,
+            2, old.registerC, old.registerD, 0, 0, 0, ref))
+    }
+}
