@@ -93,4 +93,4 @@ The experimental Integrated extension, Test manifest repack and Test native extr
 
 ### Titanium Russian UI
 
-The existing opt-in Russian settings translations patch now adds 362 missing Android strings and 277 Chromium Russian DataPack entries from the audited .107 APK. Only Russian locale resources are changed; third-party extensions, untranslated enterprise policy descriptions and remaining internal text are outside this pass. No patch-manager localization or DEX text interception. Device validation pending.
+The existing opt-in Russian settings translations patch now adds 436 missing Android strings and 284 Chromium Russian DataPack entries from the audited .107 APK. Only Russian locale resources are changed; third-party extensions, untranslated enterprise policy descriptions and remaining internal text are outside this pass. No patch-manager localization or DEX text interception. Device validation pending.
