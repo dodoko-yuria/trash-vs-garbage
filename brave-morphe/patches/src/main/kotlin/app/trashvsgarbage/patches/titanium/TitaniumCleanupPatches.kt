@@ -41,6 +41,7 @@ val titaniumHideDefaultBrowser = patch(
     description = "Hides the default-browser preference in main settings without changing Android's browser role.",
     default = false
 ) {
+    category("Settings")
     compatibleWith(titaniumCompatibility)
     execute {
         val target = Fingerprint(
@@ -86,6 +87,7 @@ val titaniumHideEducation = patch(
     description = "Suppresses IPH-prefixed Chromium educational prompts, not permission or certificate dialogs.",
     default = false
 ) {
+    category("Privacy and debloat")
     compatibleWith(titaniumCompatibility)
     execute {
         val trigger = Fingerprint(
@@ -120,6 +122,7 @@ val titaniumDisableWidgets = patch(
     description = "Disables the four original Android widget providers (search, quick search, Dino and bookmarks).",
     default = false
 ) {
+    category("Privacy and debloat")
     compatibleWith(titaniumCompatibility)
     execute {
         val providers = setOf(
@@ -147,6 +150,7 @@ val titaniumDisableSettingsTransitions = patch(
     description = "Disables settings fragment and fade animations and shortens the settings sliding-pane motion to 1ms. Keeps navigation and callbacks intact.",
     default = false
 ) {
+    category("Settings")
     compatibleWith(titaniumCompatibility)
     execute {
         val target = Fingerprint(
@@ -185,6 +189,7 @@ val titaniumHideSettingsHelp = patch(
     description = "Hides settings help and feedback actions, including fragment-specific help. Preserves back navigation and other menu items.",
     default = false
 ) {
+    category("Settings")
     compatibleWith(titaniumCompatibility)
     execute {
         val create = Fingerprint(

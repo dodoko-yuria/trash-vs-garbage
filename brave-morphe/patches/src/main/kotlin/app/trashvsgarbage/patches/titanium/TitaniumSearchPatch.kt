@@ -37,6 +37,7 @@ val titaniumHideSearch = patch(
     description = "Independently hides tab overview search and settings search. Does not affect the address bar or webpage search.",
     default = false
 ) {
+    category("Tabs")
     compatibleWith(titaniumCompatibility)
     val hideTabs by booleanOption(
         key = "hideTabSearch", default = true, title = "Hide tab search",

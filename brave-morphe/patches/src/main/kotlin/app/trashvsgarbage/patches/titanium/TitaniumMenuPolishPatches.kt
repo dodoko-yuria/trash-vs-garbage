@@ -4,6 +4,8 @@ import app.morphe.patcher.Fingerprint
 import app.morphe.patcher.extensions.InstructionExtensions.addInstructions
 import app.morphe.patcher.extensions.InstructionExtensions.addInstructionsWithLabels
 import app.morphe.patcher.patch.mutableClassDefBy
+import app.morphe.patcher.patch.booleanOption
+import app.morphe.patcher.patch.intOption
 import app.morphe.patcher.patch.patch
 import app.morphe.patcher.util.proxy.mutableTypes.MutableMethod
 import com.android.tools.smali.dexlib2.Opcode
@@ -60,10 +62,21 @@ private fun MutableMethod.hasMenuLiteral(id: Int) =
 @Suppress("unused")
 val titaniumCompactAppMenu = patch(
     name = "Titanium: Compact browser menu",
-    description = "Caps the browser overflow menu content width at 280dp and aligns it flush with the right edge of the available window. Preserves vertical placement, row heights, actions and scrolling.",
+    description = "Configurable maximum menu width, right alignment and right-edge inset. Preserves vertical placement, row heights, actions and scrolling.",
     default = false
 ) {
+    category("Browser menu")
     compatibleWith(titaniumCompatibility)
+    val maxWidthDp by intOption(key = "maxWidthDp", default = 280,
+        values = mapOf("200 dp" to 200, "220 dp" to 220, "240 dp" to 240, "260 dp" to 260, "280 dp" to 280, "300 dp" to 300, "320 dp" to 320, "360 dp" to 360, "400 dp" to 400, "800 dp" to 800),
+        title = "Maximum menu width", description = "Upper content-width limit. 800 dp is the original limit; narrow windows still clamp the menu.", required = true,
+        validator = { it != null && it in 200..800 })
+    val alignRight by booleanOption(key = "alignRight", default = true,
+        title = "Align to right edge", description = "Pin the popup to the physical right edge. Turn off to keep original anchor positioning.", required = true)
+    val rightInsetDp by intOption(key = "rightInsetDp", default = 0,
+        values = mapOf("0 dp" to 0, "2 dp" to 2, "4 dp" to 4, "8 dp" to 8, "12 dp" to 12, "16 dp" to 16, "24 dp" to 24),
+        title = "Right edge inset", description = "Space from the right edge, only used when right alignment is enabled.", required = true,
+        validator = { it != null && it in 0..24 })
     execute {
         val target = Fingerprint(definingClass = APP_MENU, name = "l",
             parameters = listOf("Landroid/view/ContextThemeWrapper;", VIEW, "Z",
@@ -97,7 +110,7 @@ val titaniumCompactAppMenu = patch(
             invoke-virtual {p0}, ${RES}->getDisplayMetrics()Landroid/util/DisplayMetrics;
             move-result-object v1
             iget v1, v1, Landroid/util/DisplayMetrics;->density:F
-            const/high16 p1, 0x438c0000
+            const p1, ${(maxWidthDp ?: 280).toFloat().toRawBits()}
             mul-float v1, v1, p1
             invoke-static {v1}, Ljava/lang/Math;->round(F)I
             move-result v1
@@ -107,17 +120,18 @@ val titaniumCompactAppMenu = patch(
         """.trimIndent())
         check(clazz.methods.add(helper))
         target.replaceMenuCall(sites.single(), ImmutableMethodReference(APP_MENU, name, args, "I"))
-        alignTitaniumMenuRight(target)
+        if (alignRight != false) alignTitaniumMenuRight(target, rightInsetDp ?: 0)
     }
 }
 
 /** The audited .107 app menu calls showAtLocation(root, NO_GRAVITY, x, y).
- * Use absolute RIGHT|TOP (not END, which mirrors in RTL) and x=0. Android
+ * Use absolute RIGHT|TOP (not END, which mirrors in RTL) with a configurable inset. Android
  * still applies its available window bounds and display-cutout clipping.
  * Remove the decorative right padding of the inflated menu root, after
  * the optional custom-corners patch and the stock width calculation.
  */
-private fun alignTitaniumMenuRight(target: MutableMethod) {
+private fun alignTitaniumMenuRight(target: MutableMethod, insetDp: Int) {
+    require(insetDp in 0..24)
     val popup = "Landroid/widget/PopupWindow;"
     val args = listOf(popup, VIEW, "I", "I", "I")
     val body = checkNotNull(target.implementation)
@@ -173,7 +187,16 @@ private fun alignTitaniumMenuRight(target: MutableMethod) {
         invoke-virtual {v0, v1, v2, v4, v3}, $VIEW->setPadding(IIII)V
         :align
         const/16 p2, 0x35
-        const/4 p3, 0x0
+        invoke-virtual {p1}, $VIEW->getResources()$RES
+        move-result-object v1
+        invoke-virtual {v1}, $RES->getDisplayMetrics()Landroid/util/DisplayMetrics;
+        move-result-object v1
+        iget v1, v1, Landroid/util/DisplayMetrics;->density:F
+        const/16 v2, $insetDp
+        int-to-float v2, v2
+        mul-float v1, v1, v2
+        invoke-static {v1}, Ljava/lang/Math;->round(F)I
+        move-result p3
         :stock
         invoke-virtual {p0, p1, p2, p3, p4}, $popup->showAtLocation(${VIEW}III)V
         return-void
@@ -190,61 +213,75 @@ val titaniumRemoveMenuAndToolbarLines = patch(
     description = "Removes app menu separator rows and the horizontal hairline below browser controls. Keeps page loading progress and site security indicators.",
     default = false
 ) {
+    category("Appearance")
     compatibleWith(titaniumCompatibility)
+    val removeMenuDividers by booleanOption(key = "removeMenuDividers", default = true,
+        title = "Remove menu dividers", description = "Hide the separator rows in the browser menu.", required = true)
+    val removeToolbarHairline by booleanOption(key = "removeToolbarHairline", default = true,
+        title = "Remove toolbar hairline", description = "Hide the horizontal divider drawn by the browser toolbar.", required = true)
+    val removeWebHairline by booleanOption(key = "removeWebHairline", default = true,
+        title = "Remove web-content hairline", description = "Hide the additional divider above webpage content.", required = true)
     execute {
-        val append = Fingerprint(definingClass = MENU_FACTORY, name = "o",
-            parameters = listOf("Lcy8;", "I"), returnType = "V").method
-        val appendArray = Fingerprint(definingClass = MENU_FACTORY, name = "p",
-            parameters = listOf("Ljava/util/ArrayList;"), returnType = "V").method
-        check(listOf(append, appendArray).all {
-            checkNotNull(it.implementation).registerCount == 4 && (it.accessFlags and 8) != 0 &&
-                it.menuCalls(MENU_FACTORY, "d", "Lorg/chromium/ui/modelutil/PropertyModel;", listOf("I")).size == 1
-        } && appendArray.hasMenuLiteral(0x7f010439))
-        check(append.menuCalls("Lfn8;", "E", "V", listOf("Ljava/lang/Object;")).size == 1 &&
-            appendArray.menuCalls("Ljava/util/ArrayList;", "add", "Z", listOf("Ljava/lang/Object;")).size == 1)
-        append.addInstructions(0, "return-void")
-        appendArray.addInstructions(0, "return-void")
-
-        val hairline = mutableClassDefBy(HAIRLINE)
-        check(hairline.superclass == "Landroidx/appcompat/widget/AppCompatImageView;" &&
-            hairline.methods.none { it.name == "onDraw" })
-        val ctor = Fingerprint(definingClass = HAIRLINE, name = "<init>",
-            parameters = listOf("Landroid/content/Context;", "Landroid/util/AttributeSet;"),
-            returnType = "V").method
-        check(ctor.hasMenuLiteral(0x7f09073f))
-        val noDraw = MutableMethod(ImmutableMethod(HAIRLINE, "onDraw",
-            listOf(ImmutableMethodParameter("Landroid/graphics/Canvas;", emptySet(), null)),
-            "V", 0x0004, emptySet(), emptySet(),
-            ImmutableMethodImplementation(2, listOf(ImmutableInstruction10x(Opcode.RETURN_VOID)),
-                emptyList(), emptyList())))
-        check(hairline.methods.add(noDraw))
-
-        val web = Fingerprint(definingClass = WEB_HAIRLINE, name = "onFinishInflate",
-            parameters = emptyList(), returnType = "V").method
-        val body = checkNotNull(web.implementation)
-        check(body.registerCount == 2 && web.hasMenuLiteral(0x7f010dc8))
-        val sites = body.instructions.mapIndexedNotNull { i, op ->
-            val field = (op as? ReferenceInstruction)?.reference as? FieldReference
-            i.takeIf { op.opcode == Opcode.IPUT_OBJECT && field?.definingClass == WEB_HAIRLINE &&
-                field.name == "r" && field.type == IMAGE }
+        if (removeMenuDividers != false) {
+            val append = Fingerprint(definingClass = MENU_FACTORY, name = "o",
+                parameters = listOf("Lcy8;", "I"), returnType = "V").method
+            val appendArray = Fingerprint(definingClass = MENU_FACTORY, name = "p",
+                parameters = listOf("Ljava/util/ArrayList;"), returnType = "V").method
+            check(listOf(append, appendArray).all {
+                checkNotNull(it.implementation).registerCount == 4 && (it.accessFlags and 8) != 0 &&
+                    it.menuCalls(MENU_FACTORY, "d", "Lorg/chromium/ui/modelutil/PropertyModel;", listOf("I")).size == 1
+            } && appendArray.hasMenuLiteral(0x7f010439))
+            check(append.menuCalls("Lfn8;", "E", "V", listOf("Ljava/lang/Object;")).size == 1 &&
+                appendArray.menuCalls("Ljava/util/ArrayList;", "add", "Z", listOf("Ljava/lang/Object;")).size == 1)
+            append.addInstructions(0, "return-void")
+            appendArray.addInstructions(0, "return-void")
         }
-        check(sites.size == 1)
-        val i = sites.single()
-        val store = body.instructions[i] as TwoRegisterInstruction
-        check(store.registerA == 0 && store.registerB == 1)
-        val name = "tvgHideTopHairline"
-        val clazz = mutableClassDefBy(WEB_HAIRLINE)
-        check(clazz.methods.none { it.name == name })
-        val helper = MutableMethod(ImmutableMethod(WEB_HAIRLINE, name,
-            listOf(ImmutableMethodParameter(IMAGE, emptySet(), null)), "V",
-            0x000a, emptySet(), emptySet(), ImmutableMethodImplementation(2,
-                listOf(ImmutableInstruction10x(Opcode.RETURN_VOID)), emptyList(), emptyList())))
-        helper.addInstructions(0, """
-            const/4 v0, 0x0
-            invoke-virtual {p0, v0}, ${IMAGE}->setImageAlpha(I)V
-        """.trimIndent())
-        check(clazz.methods.add(helper))
-        web.addInstructions(i + 1, "invoke-static {v0}, ${WEB_HAIRLINE}->${name}(${IMAGE})V")
+
+        if (removeToolbarHairline != false) {
+            val hairline = mutableClassDefBy(HAIRLINE)
+            check(hairline.superclass == "Landroidx/appcompat/widget/AppCompatImageView;" &&
+                hairline.methods.none { it.name == "onDraw" })
+            val ctor = Fingerprint(definingClass = HAIRLINE, name = "<init>",
+                parameters = listOf("Landroid/content/Context;", "Landroid/util/AttributeSet;"),
+                returnType = "V").method
+            check(ctor.hasMenuLiteral(0x7f09073f))
+            val noDraw = MutableMethod(ImmutableMethod(HAIRLINE, "onDraw",
+                listOf(ImmutableMethodParameter("Landroid/graphics/Canvas;", emptySet(), null)),
+                "V", 0x0004, emptySet(), emptySet(),
+                ImmutableMethodImplementation(2, listOf(ImmutableInstruction10x(Opcode.RETURN_VOID)),
+                    emptyList(), emptyList())))
+            check(hairline.methods.add(noDraw))
+        }
+
+        if (removeWebHairline != false) {
+            val web = Fingerprint(definingClass = WEB_HAIRLINE, name = "onFinishInflate",
+                parameters = emptyList(), returnType = "V").method
+            val body = checkNotNull(web.implementation)
+            check(body.registerCount == 2 && web.hasMenuLiteral(0x7f010dc8))
+            val sites = body.instructions.mapIndexedNotNull { i, op ->
+                val field = (op as? ReferenceInstruction)?.reference as? FieldReference
+                i.takeIf { op.opcode == Opcode.IPUT_OBJECT && field?.definingClass == WEB_HAIRLINE &&
+                    field.name == "r" && field.type == IMAGE }
+            }
+            check(sites.size == 1)
+            val i = sites.single()
+            val store = body.instructions[i] as TwoRegisterInstruction
+            check(store.registerA == 0 && store.registerB == 1)
+            val name = "tvgHideTopHairline"
+            val clazz = mutableClassDefBy(WEB_HAIRLINE)
+            check(clazz.methods.none { it.name == name })
+            val helper = MutableMethod(ImmutableMethod(WEB_HAIRLINE, name,
+                listOf(ImmutableMethodParameter(IMAGE, emptySet(), null)), "V",
+                0x000a, emptySet(), emptySet(), ImmutableMethodImplementation(2,
+                    listOf(ImmutableInstruction10x(Opcode.RETURN_VOID)), emptyList(), emptyList())))
+            helper.addInstructions(0, """
+                const/4 v0, 0x0
+                invoke-virtual {p0, v0}, ${IMAGE}->setImageAlpha(I)V
+            """.trimIndent())
+            check(clazz.methods.add(helper))
+            web.addInstructions(i + 1, "invoke-static {v0}, ${WEB_HAIRLINE}->${name}(${IMAGE})V")
+        }
+
     }
 }
 
@@ -258,67 +295,78 @@ val titaniumHideTabGroups = patch(
     description = "Hides the central tabs/groups selector, the Tabs and tab groups settings entry and audited group creation/menu actions. Does not delete existing groups or disable normal tabs. The hidden pane selector also removes its incognito switching shortcut.",
     default = false
 ) {
+    category("Tabs")
     compatibleWith(titaniumCompatibility)
+    val hidePaneSwitcher by booleanOption(key = "hidePaneSwitcher", default = true,
+        title = "Hide pane switcher", description = "Hide the central tabs/groups selector, including its incognito switching shortcut.", required = true)
+    val hideGroupActions by booleanOption(key = "hideGroupActions", default = true,
+        title = "Hide group actions", description = "Remove audited tab-group actions in browser and context menus.", required = true)
+    val hideTabSettings by booleanOption(key = "hideTabSettings", default = true,
+        title = "Hide tab settings", description = "Hide Tabs and tab groups in Settings.", required = true)
     execute {
-        val binderOwner = "Lk97;"
-        val binder = Fingerprint(definingClass = binderOwner, name = "d",
-            parameters = List(3) { "Ljava/lang/Object;" }, returnType = "V").method
-        val body = checkNotNull(binder.implementation)
-        check(body.registerCount == 16)
-        val insns = body.instructions
-        val sites = binder.menuCalls(VIEW, "setVisibility", "V", listOf("I")).filter { i ->
-            if (i == 0) false else {
-                val load = insns[i - 1]
-                val f = (load as? ReferenceInstruction)?.reference as? FieldReference
-                load.opcode == Opcode.IGET_OBJECT && f?.definingClass == HUB &&
-                    f.name == "v" && f.type == "Lcom/google/android/material/tabs/TabLayout;" &&
-                    (load as TwoRegisterInstruction).registerA == (insns[i] as FiveRegisterInstruction).registerC
+        if (hidePaneSwitcher != false) {
+            val binderOwner = "Lk97;"
+            val binder = Fingerprint(definingClass = binderOwner, name = "d",
+                parameters = List(3) { "Ljava/lang/Object;" }, returnType = "V").method
+            val body = checkNotNull(binder.implementation)
+            check(body.registerCount == 16)
+            val insns = body.instructions
+            val sites = binder.menuCalls(VIEW, "setVisibility", "V", listOf("I")).filter { i ->
+                if (i == 0) false else {
+                    val load = insns[i - 1]
+                    val f = (load as? ReferenceInstruction)?.reference as? FieldReference
+                    load.opcode == Opcode.IGET_OBJECT && f?.definingClass == HUB &&
+                        f.name == "v" && f.type == "Lcom/google/android/material/tabs/TabLayout;" &&
+                        (load as TwoRegisterInstruction).registerA == (insns[i] as FiveRegisterInstruction).registerC
+                }
+            }
+            check(sites.size == 2)
+            val name = "tvgHidePaneSwitcher"
+            val args = listOf(VIEW, "I")
+            val clazz = mutableClassDefBy(binderOwner)
+            check(clazz.methods.none { it.name == name })
+            val helper = MutableMethod(ImmutableMethod(binderOwner, name,
+                args.map { ImmutableMethodParameter(it, emptySet(), null) }, "V",
+                0x000a, emptySet(), emptySet(), ImmutableMethodImplementation(4,
+                    listOf(ImmutableInstruction10x(Opcode.RETURN_VOID)), emptyList(), emptyList())))
+            helper.addInstructionsWithLabels(0, """
+                const/16 p1, 0x8
+                invoke-virtual {p0, p1}, ${VIEW}->setVisibility(I)V
+                invoke-virtual {p0}, ${VIEW}->getParent()Landroid/view/ViewParent;
+                move-result-object v0
+                instance-of v1, v0, Landroid/view/View;
+                if-eqz v1, :done
+                check-cast v0, Landroid/view/View;
+                invoke-virtual {v0}, ${VIEW}->getId()I
+                move-result v1
+                const v0, 0x7f01096e
+                if-ne v1, v0, :done
+                invoke-virtual {p0}, ${VIEW}->getParent()Landroid/view/ViewParent;
+                move-result-object v0
+                check-cast v0, Landroid/view/View;
+                invoke-virtual {v0, p1}, ${VIEW}->setVisibility(I)V
+                :done
+                return-void
+            """.trimIndent())
+            check(clazz.methods.add(helper))
+            val ref = ImmutableMethodReference(binderOwner, name, args, "V")
+            sites.forEach { binder.replaceMenuCall(it, ref) }
+        }
+
+        if (hideGroupActions != false) {
+            val main = Fingerprint(definingClass = "Lspg;", name = "g",
+                parameters = emptyList(), returnType = "Lcy8;").method
+            check(checkNotNull(main.implementation).registerCount == 35)
+            suppressGroupRows(main, listOf(0x7f010cd2, 0x7f01088e))
+            // MainSettings.e2 looks up the exact "tabs" preference. Keep its
+            // object for stock callbacks but omit it from the visible list.
+            for (owner in listOf("Lfrf;", "Lwyb;")) {
+                val context = Fingerprint(definingClass = owner, name = "h",
+                    parameters = listOf("Lcy8;", "Ljava/lang/Object;"), returnType = "V").method
+                suppressGroupRows(context, listOf(0x7f0100c4, 0x7f0100c6), sharedAppend = owner == "Lwyb;")
             }
         }
-        check(sites.size == 2)
-        val name = "tvgHidePaneSwitcher"
-        val args = listOf(VIEW, "I")
-        val clazz = mutableClassDefBy(binderOwner)
-        check(clazz.methods.none { it.name == name })
-        val helper = MutableMethod(ImmutableMethod(binderOwner, name,
-            args.map { ImmutableMethodParameter(it, emptySet(), null) }, "V",
-            0x000a, emptySet(), emptySet(), ImmutableMethodImplementation(4,
-                listOf(ImmutableInstruction10x(Opcode.RETURN_VOID)), emptyList(), emptyList())))
-        helper.addInstructionsWithLabels(0, """
-            const/16 p1, 0x8
-            invoke-virtual {p0, p1}, ${VIEW}->setVisibility(I)V
-            invoke-virtual {p0}, ${VIEW}->getParent()Landroid/view/ViewParent;
-            move-result-object v0
-            instance-of v1, v0, Landroid/view/View;
-            if-eqz v1, :done
-            check-cast v0, Landroid/view/View;
-            invoke-virtual {v0}, ${VIEW}->getId()I
-            move-result v1
-            const v0, 0x7f01096e
-            if-ne v1, v0, :done
-            invoke-virtual {p0}, ${VIEW}->getParent()Landroid/view/ViewParent;
-            move-result-object v0
-            check-cast v0, Landroid/view/View;
-            invoke-virtual {v0, p1}, ${VIEW}->setVisibility(I)V
-            :done
-            return-void
-        """.trimIndent())
-        check(clazz.methods.add(helper))
-        val ref = ImmutableMethodReference(binderOwner, name, args, "V")
-        sites.forEach { binder.replaceMenuCall(it, ref) }
-
-        val main = Fingerprint(definingClass = "Lspg;", name = "g",
-            parameters = emptyList(), returnType = "Lcy8;").method
-        check(checkNotNull(main.implementation).registerCount == 35)
-        suppressGroupRows(main, listOf(0x7f010cd2, 0x7f01088e))
-        // MainSettings.e2 looks up the exact "tabs" preference. Keep its
-        // object for stock callbacks but omit it from the visible list.
-        hideTitaniumPreferences("tabGroups", listOf("tabs"))
-        for (owner in listOf("Lfrf;", "Lwyb;")) {
-            val context = Fingerprint(definingClass = owner, name = "h",
-                parameters = listOf("Lcy8;", "Ljava/lang/Object;"), returnType = "V").method
-            suppressGroupRows(context, listOf(0x7f0100c4, 0x7f0100c6), sharedAppend = owner == "Lwyb;")
-        }
+        if (hideTabSettings != false) hideTitaniumPreferences("tabGroups", listOf("tabs"))
     }
 }
 

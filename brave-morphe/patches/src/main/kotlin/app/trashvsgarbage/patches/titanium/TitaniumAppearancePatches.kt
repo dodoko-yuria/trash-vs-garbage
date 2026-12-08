@@ -21,6 +21,7 @@ val titaniumDarkenWebsites = patch(
     description = "Enables the stock website-darkening checkbox in Theme settings and its existing site controls. Preserves the user's choice.",
     default = false
 ) {
+    category("Appearance")
     compatibleWith(titaniumCompatibility)
     execute {
         val target = Fingerprint(
@@ -58,6 +59,7 @@ val titaniumPersistentPanels = patch(
     description = "Keeps browser controls visible when scrolling, retaining the existing fullscreen constraints.",
     default = false
 ) {
+    category("Appearance")
     compatibleWith(titaniumCompatibility)
     execute {
         val target = Fingerprint(

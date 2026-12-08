@@ -4,6 +4,8 @@ import app.morphe.patcher.Fingerprint
 import app.morphe.patcher.extensions.InstructionExtensions.addInstructions
 import app.morphe.patcher.extensions.InstructionExtensions.addInstructionsWithLabels
 import app.morphe.patcher.patch.mutableClassDefBy
+import app.morphe.patcher.patch.booleanOption
+import app.morphe.patcher.patch.intOption
 import app.morphe.patcher.patch.patch
 import app.morphe.patcher.util.proxy.mutableTypes.MutableMethod
 import com.android.tools.smali.dexlib2.Opcode
@@ -36,12 +38,27 @@ private const val RES = "Landroid/content/res/Resources;"
 @Suppress("unused")
 val titaniumImproveSpeedDial = patch(
     name = "Titanium: Improve Speed Dial",
-    description = "Reduces the top margin of new-tab shortcuts by up to 20dp and removes their outer horizontal margins. Removes permanent shortcut and strip backgrounds while preserving tile sizes, labels and scrolling.",
+    description = "Configurable shortcut top spacing, horizontal margins, strip background and icon backgrounds. Preserves tile sizes, labels and scrolling.",
     default = false
 ) {
+    category("New tab and address bar")
     compatibleWith(titaniumCompatibility)
+    val topReductionDp by intOption(key = "topReductionDp", default = 20,
+        values = mapOf("0 dp" to 0, "4 dp" to 4, "8 dp" to 8, "12 dp" to 12, "16 dp" to 16, "20 dp" to 20, "24 dp" to 24, "32 dp" to 32),
+        title = "Top spacing reduction", description = "Reduce the original top margin by this amount, clamped to zero.", required = true,
+        validator = { it != null && it in 0..32 })
+    val compactHorizontal by booleanOption(key = "compactHorizontal", default = true,
+        title = "Reduce horizontal margins", description = "Expand the shortcut area and remove the outer horizontal margins.", required = true)
+    val flatStrip by booleanOption(key = "flatStrip", default = true,
+        title = "Remove shortcut strip background", description = "Hide the permanent background behind the entire shortcut row.", required = true)
+    val flatTiles by booleanOption(key = "flatTiles", default = true,
+        title = "Remove shortcut icon backgrounds", description = "Hide decorative icon circles, including Add.", required = true)
     execute {
-        flattenTitaniumSpeedDial()
+        val reduceDp = topReductionDp ?: 20
+        val shrinkHorizontal = compactHorizontal != false
+        val clearStrip = flatStrip != false
+        val clearTiles = flatTiles != false
+        flattenTitaniumSpeedDial(clearStrip, clearTiles)
         val clazz = mutableClassDefBy(NTP)
         val inflate = Fingerprint(definingClass = NTP, name = "onFinishInflate",
             returnType = "V", parameters = emptyList(),
@@ -72,7 +89,7 @@ val titaniumImproveSpeedDial = patch(
             0x000a, emptySet(), emptySet(), ImmutableMethodImplementation(6,
                 listOf(ImmutableInstruction10x(Opcode.RETURN_VOID)), emptyList(), emptyList())))
         helper.addInstructionsWithLabels(0, """
-            invoke-static {p0}, ${NTP}->tvgFlatShortcutStrip(${VIEW})V
+            ${if (clearStrip) "invoke-static {p0}, ${NTP}->tvgFlatShortcutStrip(${VIEW})V" else ""}
             invoke-virtual {p0}, ${VIEW}->getLayoutParams()${PARAMS}
             move-result-object v0
             instance-of v1, v0, ${MARGINS}
@@ -83,7 +100,7 @@ val titaniumImproveSpeedDial = patch(
             invoke-virtual {v1}, ${RES}->getDisplayMetrics()Landroid/util/DisplayMetrics;
             move-result-object v1
             iget v1, v1, Landroid/util/DisplayMetrics;->density:F
-            const/high16 v2, 0x41a00000
+            const v2, ${reduceDp.toFloat().toRawBits()}
             mul-float v1, v1, v2
             invoke-static {v1}, Ljava/lang/Math;->round(F)I
             move-result v1
@@ -92,12 +109,14 @@ val titaniumImproveSpeedDial = patch(
             const/4 v1, 0x0
             invoke-static {v2, v1}, Ljava/lang/Math;->max(II)I
             move-result v2
+            ${if (shrinkHorizontal) """
             iget v3, v0, ${MARGINS}->bottomMargin:I
             invoke-virtual {v0, v1, v2, v1, v3}, ${MARGINS}->setMargins(IIII)V
             invoke-virtual {v0, v1}, ${MARGINS}->setMarginStart(I)V
             invoke-virtual {v0, v1}, ${MARGINS}->setMarginEnd(I)V
             const/4 v1, -0x1
             iput v1, v0, ${PARAMS}->width:I
+            """.trimIndent() else "iput v2, v0, ${MARGINS}->topMargin:I"}
             invoke-virtual {p0, v0}, ${VIEW}->setLayoutParams(${PARAMS})V
             :done
             return-void
@@ -105,49 +124,51 @@ val titaniumImproveSpeedDial = patch(
         check(clazz.methods.add(helper))
         inflate.addInstructions(i + 3, "invoke-static {v2}, ${NTP}->${name}(${VIEW})V")
 
-        // onMeasure independently writes the outer left/right margins from
-        // (screenWidth - contentWidth) / 2. v0 is the integer quotient,
-        // v4 is the exact MarginLayoutParams of Lqq9.c.
-        val measure = Fingerprint(definingClass = NTP, name = "onMeasure",
-            returnType = "V", parameters = listOf("I", "I")).method
-        val m = checkNotNull(measure.implementation)
-        check(m.registerCount == 11)
-        val code = m.instructions
-        val margins = code.indices.filter { j ->
-            if (j == 0 || j + 1 >= code.size) false else {
-                val a = code[j] as? TwoRegisterInstruction
-                val b = code[j + 1] as? TwoRegisterInstruction
-                val f = (a as? ReferenceInstruction)?.reference as? FieldReference
-                val g = (b as? ReferenceInstruction)?.reference as? FieldReference
-                code[j - 1].opcode == Opcode.DIV_INT_LIT8 &&
-                    (code[j - 1] as? NarrowLiteralInstruction)?.narrowLiteral == 2 &&
-                    a?.opcode == Opcode.IPUT && b?.opcode == Opcode.IPUT &&
-                    a.registerA == 0 && a.registerB == 4 && b.registerA == 0 && b.registerB == 4 &&
-                    f?.definingClass == MARGINS && f.name == "leftMargin" &&
-                    g?.definingClass == MARGINS && g.name == "rightMargin"
+        if (shrinkHorizontal) {
+            // onMeasure independently writes the outer left/right margins from
+            // (screenWidth - contentWidth) / 2. v0 is the integer quotient,
+            // v4 is the exact MarginLayoutParams of Lqq9.c.
+            val measure = Fingerprint(definingClass = NTP, name = "onMeasure",
+                returnType = "V", parameters = listOf("I", "I")).method
+            val m = checkNotNull(measure.implementation)
+            check(m.registerCount == 11)
+            val code = m.instructions
+            val margins = code.indices.filter { j ->
+                if (j == 0 || j + 1 >= code.size) false else {
+                    val a = code[j] as? TwoRegisterInstruction
+                    val b = code[j + 1] as? TwoRegisterInstruction
+                    val f = (a as? ReferenceInstruction)?.reference as? FieldReference
+                    val g = (b as? ReferenceInstruction)?.reference as? FieldReference
+                    code[j - 1].opcode == Opcode.DIV_INT_LIT8 &&
+                        (code[j - 1] as? NarrowLiteralInstruction)?.narrowLiteral == 2 &&
+                        a?.opcode == Opcode.IPUT && b?.opcode == Opcode.IPUT &&
+                        a.registerA == 0 && a.registerB == 4 && b.registerA == 0 && b.registerB == 4 &&
+                        f?.definingClass == MARGINS && f.name == "leftMargin" &&
+                        g?.definingClass == MARGINS && g.name == "rightMargin"
+                }
             }
-        }
-        check(margins.size == 1 && code.any {
-            val f = (it as? ReferenceInstruction)?.reference as? FieldReference
-            f?.definingClass == "Lqq9;" && f.name == "c" && f.type == VIEW
-        })
-        m.replaceInstruction(margins.single() - 1, BuilderInstruction11n(Opcode.CONST_4, 0, 0))
+            check(margins.size == 1 && code.any {
+                val f = (it as? ReferenceInstruction)?.reference as? FieldReference
+                f?.definingClass == "Lqq9;" && f.name == "c" && f.type == VIEW
+            })
+            m.replaceInstruction(margins.single() - 1, BuilderInstruction11n(Opcode.CONST_4, 0, 0))
 
-        // Keep the measured width calculation and its existing wrap-content
-        // fallback; zero just the first/last margin sources (not tile pitch).
-        val spacing = Fingerprint(definingClass = "Lqq9;", name = "c",
-            returnType = "V", parameters = emptyList()).method
-        val sm = checkNotNull(spacing.implementation)
-        check(sm.registerCount == 7)
-        val fields = sm.instructions.mapIndexedNotNull { j, op ->
-            val f = (op as? ReferenceInstruction)?.reference as? FieldReference
-            val r = op as? TwoRegisterInstruction
-            if (op.opcode == Opcode.IGET && f?.definingClass == "Lqq9;" &&
-                f.type == "I" && f.name in setOf("g", "h", "q") &&
-                r?.registerA == 0 && r.registerB == 6) j to f.name else null
+            // Keep the measured width calculation and its existing wrap-content
+            // fallback; zero just the first/last margin sources (not tile pitch).
+            val spacing = Fingerprint(definingClass = "Lqq9;", name = "c",
+                returnType = "V", parameters = emptyList()).method
+            val sm = checkNotNull(spacing.implementation)
+            check(sm.registerCount == 7)
+            val fields = sm.instructions.mapIndexedNotNull { j, op ->
+                val f = (op as? ReferenceInstruction)?.reference as? FieldReference
+                val r = op as? TwoRegisterInstruction
+                if (op.opcode == Opcode.IGET && f?.definingClass == "Lqq9;" &&
+                    f.type == "I" && f.name in setOf("g", "h", "q") &&
+                    r?.registerA == 0 && r.registerB == 6) j to f.name else null
+            }
+            check(fields.size == 3 && fields.map { it.second }.toSet() == setOf("g", "h", "q"))
+            fields.forEach { (j, _) -> sm.replaceInstruction(j, BuilderInstruction11n(Opcode.CONST_4, 0, 0)) }
         }
-        check(fields.size == 3 && fields.map { it.second }.toSet() == setOf("g", "h", "q"))
-        fields.forEach { (j, _) -> sm.replaceInstruction(j, BuilderInstruction11n(Opcode.CONST_4, 0, 0)) }
 
         // Lnq9.a resets the vertical margin to 24 or 32dp. Reduce that
         // particular dimension lookup, rather than editing shared resources.
@@ -190,7 +211,7 @@ val titaniumImproveSpeedDial = patch(
             invoke-virtual {p0}, ${RES}->getDisplayMetrics()Landroid/util/DisplayMetrics;
             move-result-object v1
             iget v1, v1, Landroid/util/DisplayMetrics;->density:F
-            const/high16 p1, 0x41a00000
+            const p1, ${reduceDp.toFloat().toRawBits()}
             mul-float v1, v1, p1
             invoke-static {v1}, Ljava/lang/Math;->round(F)I
             move-result v1
@@ -209,40 +230,43 @@ val titaniumImproveSpeedDial = patch(
 /** Remove the audited static surfaces only. The site strip layout is a
  * HorizontalScrollView, optionally nested under the combined NTP container.
  * Tile icon circle is a separate View, not the favicon ImageView. */
-private fun flattenTitaniumSpeedDial() {
+private fun flattenTitaniumSpeedDial(clearStrip: Boolean, clearTiles: Boolean) {
     val drawable = "Landroid/graphics/drawable/Drawable;"
     val tile = "Lorg/chromium/chrome/browser/suggestions/tile/SuggestionsTileView;"
-    val stripClass = mutableClassDefBy(NTP)
-    val stripName = "tvgFlatShortcutStrip"
-    check(stripClass.methods.none { it.name == stripName })
-    val strip = MutableMethod(ImmutableMethod(NTP, stripName,
-        listOf(ImmutableMethodParameter(VIEW, emptySet(), null)), "V", 0x000a,
-        emptySet(), emptySet(), ImmutableMethodImplementation(7,
-            listOf(ImmutableInstruction10x(Opcode.RETURN_VOID)), emptyList(), emptyList())))
-    strip.addInstructionsWithLabels(0, """
-        instance-of v0, p0, Landroid/widget/HorizontalScrollView;
-        if-nez v0, :clear
-        const v0, 0x7f010861
-        invoke-virtual {p0, v0}, $VIEW->findViewById(I)$VIEW
-        move-result-object p0
-        instance-of v0, p0, Landroid/widget/HorizontalScrollView;
-        if-eqz v0, :done
-        :clear
-        invoke-virtual {p0}, $VIEW->getPaddingLeft()I
-        move-result v1
-        invoke-virtual {p0}, $VIEW->getPaddingTop()I
-        move-result v2
-        invoke-virtual {p0}, $VIEW->getPaddingRight()I
-        move-result v3
-        invoke-virtual {p0}, $VIEW->getPaddingBottom()I
-        move-result v4
-        const/4 v0, 0x0
-        invoke-virtual {p0, v0}, $VIEW->setBackground($drawable)V
-        invoke-virtual {p0, v1, v2, v3, v4}, $VIEW->setPadding(IIII)V
-        :done
-        return-void
-    """.trimIndent())
-    check(stripClass.methods.add(strip))
+    if (clearStrip) {
+        val stripClass = mutableClassDefBy(NTP)
+        val stripName = "tvgFlatShortcutStrip"
+        check(stripClass.methods.none { it.name == stripName })
+        val strip = MutableMethod(ImmutableMethod(NTP, stripName,
+            listOf(ImmutableMethodParameter(VIEW, emptySet(), null)), "V", 0x000a,
+            emptySet(), emptySet(), ImmutableMethodImplementation(7,
+                listOf(ImmutableInstruction10x(Opcode.RETURN_VOID)), emptyList(), emptyList())))
+        strip.addInstructionsWithLabels(0, """
+            instance-of v0, p0, Landroid/widget/HorizontalScrollView;
+            if-nez v0, :clear
+            const v0, 0x7f010861
+            invoke-virtual {p0, v0}, $VIEW->findViewById(I)$VIEW
+            move-result-object p0
+            instance-of v0, p0, Landroid/widget/HorizontalScrollView;
+            if-eqz v0, :done
+            :clear
+            invoke-virtual {p0}, $VIEW->getPaddingLeft()I
+            move-result v1
+            invoke-virtual {p0}, $VIEW->getPaddingTop()I
+            move-result v2
+            invoke-virtual {p0}, $VIEW->getPaddingRight()I
+            move-result v3
+            invoke-virtual {p0}, $VIEW->getPaddingBottom()I
+            move-result v4
+            const/4 v0, 0x0
+            invoke-virtual {p0, v0}, $VIEW->setBackground($drawable)V
+            invoke-virtual {p0, v1, v2, v3, v4}, $VIEW->setPadding(IIII)V
+            :done
+            return-void
+        """.trimIndent())
+        check(stripClass.methods.add(strip))
+    }
+    if (!clearTiles) return
 
     val init = Fingerprint(definingClass = tile, name = "onFinishInflate",
         returnType = "V", parameters = emptyList()).method

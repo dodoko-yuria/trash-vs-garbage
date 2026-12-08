@@ -33,6 +33,7 @@ val titaniumRussianSettings = patch(
     description = "Adds missing Russian translations for the Android UI and Chromium internal pages. Keeps the existing Russian and other languages intact.",
     default = false
 ) {
+    category("Localization")
     compatibleWith(titaniumCompatibility)
     execute {
         val names = mutableMapOf<Int, String>()

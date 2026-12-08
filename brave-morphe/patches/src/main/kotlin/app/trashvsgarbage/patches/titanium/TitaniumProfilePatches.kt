@@ -32,6 +32,7 @@ val titaniumDisableTranslate = patch(
     description = "Turns off the Chromium translate preference and tab translation gate, hides translation settings, and keeps language selection. Managed preferences remain under policy control.",
     default = false
 ) {
+    category("Privacy and debloat")
     compatibleWith(titaniumCompatibility)
     execute {
         val gate = Fingerprint(
@@ -68,6 +69,7 @@ val titaniumDisableSync = patch(
     description = "Sets Chromium sync.managed and disables automatic opening of synced tab groups. Does not remove SyncService, account services, local bookmarks or history.",
     default = false
 ) {
+    category("Privacy and debloat")
     compatibleWith(titaniumCompatibility)
     execute {
         titaniumProfileDefaults("tvgDisableSync", listOf(
@@ -226,6 +228,7 @@ val titaniumDisablePasswordManager = patch(
     description = "Disables Chromium password saving, selects Android Autofill when permitted, and hides the Autofill and passwords settings entry. Existing passwords are not deleted.",
     default = true
 ) {
+    category("Privacy and debloat")
     compatibleWith(titaniumCompatibility)
     execute {
         val provider = Fingerprint(

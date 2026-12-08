@@ -19,6 +19,7 @@ val titaniumDisableTelemetry = patch(
     description = "Disables Chromium usage/crash reporting consent, skips Java minidump uploads and blocks Firebase CCT and delivery metric exports. Other native reporting paths are not covered.",
     default = false
 ) {
+    category("Privacy and debloat")
     compatibleWith(titaniumCompatibility)
     execute {
         val key = "Chrome.Privacy.UsageAndCrashReportingPermittedByUser"

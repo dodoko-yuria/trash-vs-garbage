@@ -5,6 +5,7 @@ import app.morphe.patcher.extensions.InstructionExtensions.addInstructions
 import app.morphe.patcher.extensions.InstructionExtensions.addInstructionsWithLabels
 import app.morphe.patcher.patch.intOption
 import app.morphe.patcher.patch.mutableClassDefBy
+import app.morphe.patcher.patch.booleanOption
 import app.morphe.patcher.patch.patch
 import app.morphe.patcher.util.proxy.mutableTypes.MutableMethod
 import com.android.tools.smali.dexlib2.Opcode
@@ -62,10 +63,19 @@ private fun polishHelper(owner: String, name: String, args: List<String>, regist
 @Suppress("unused")
 val titaniumCleanBrowserMenu = patch(
     name = "Titanium: Clean browser menu",
-    description = "Removes Delete browsing data, Passwords and autofill and Translate from the browser menu. Uses the stock hat-and-glasses icon for New Incognito tab.",
+    description = "Independently hides Delete browsing data, Passwords and autofill and Translate. Optionally replaces the Incognito tab icon.",
     default = false
 ) {
+    category("Browser menu")
     compatibleWith(titaniumCompatibility)
+    val hideBrowsingData by booleanOption(key = "hideBrowsingData", default = true,
+        title = "Hide Delete browsing data", description = "Remove the menu shortcut; clearing data in Settings remains available.", required = true)
+    val hidePasswords by booleanOption(key = "hidePasswords", default = true,
+        title = "Hide Passwords and autofill", description = "Remove the browser menu entry without disabling Android Autofill.", required = true)
+    val hideTranslate by booleanOption(key = "hideTranslate", default = true,
+        title = "Hide Translate", description = "Remove the Translate menu action without changing translation preferences.", required = true)
+    val incognitoIcon by booleanOption(key = "incognitoIcon", default = true,
+        title = "Use incognito icon", description = "Use the original hat-and-glasses icon instead of the generic new-tab icon.", required = true)
     execute {
         val menu = Fingerprint(definingClass = MENU_OWNER, name = "g",
             returnType = "Lcy8;", parameters = emptyList()).method
@@ -73,10 +83,11 @@ val titaniumCleanBrowserMenu = patch(
         check(body.registerCount == 35)
         val insns = body.instructions
         val remove = mutableListOf<Int>()
-        for ((owner, name, args, expected) in listOf(
-            MenuProducer(MENU_OWNER, "U", emptyList(), 4),
-            MenuProducer("La90;", "o", listOf("Z"), 2)
-        )) {
+        val producers = buildList {
+            if (hideBrowsingData != false) add(MenuProducer(MENU_OWNER, "U", emptyList(), 4))
+            if (hideTranslate != false) add(MenuProducer("La90;", "o", listOf("Z"), 2))
+        }
+        for ((owner, name, args, expected) in producers) {
             val producer = Fingerprint(definingClass = owner, name = name,
                 returnType = MENU_ITEM, parameters = args).method
             val id = if (name == "U") 0x7f010a5f else 0x7f010df9
@@ -96,33 +107,39 @@ val titaniumCleanBrowserMenu = patch(
                 remove.add(i + 2)
             }
         }
-        val parent = insns.indices.single { (insns[it] as? NarrowLiteralInstruction)?.narrowLiteral == 0x7f010986 }
-        val parentAdd = parent + 6
-        val add = insns[parentAdd] as? FiveRegisterInstruction
-        val ref = (add as? ReferenceInstruction)?.reference as? MethodReference
-        val factory = (insns[parent + 3] as? ReferenceInstruction)?.reference as? MethodReference
-        val ctor = (insns[parent + 5] as? ReferenceInstruction)?.reference as? MethodReference
-        check(factory?.definingClass == "Lm80;" && factory.name == "i" &&
-            insns[parent + 4].opcode == Opcode.MOVE_RESULT_OBJECT &&
-            ctor?.definingClass == MENU_ITEM && ctor.name == "<init>" &&
-            add?.opcode == Opcode.INVOKE_VIRTUAL && add.registerCount == 2 &&
-            ref?.definingClass == MENU_LIST && ref.name == "E" && ref.returnType == "V")
-        remove.add(parentAdd)
-        check(remove.distinct().size == 7)
+        if (hidePasswords != false) {
+            val parent = insns.indices.single { (insns[it] as? NarrowLiteralInstruction)?.narrowLiteral == 0x7f010986 }
+            val parentAdd = parent + 6
+            val add = insns[parentAdd] as? FiveRegisterInstruction
+            val ref = (add as? ReferenceInstruction)?.reference as? MethodReference
+            val factory = (insns[parent + 3] as? ReferenceInstruction)?.reference as? MethodReference
+            val ctor = (insns[parent + 5] as? ReferenceInstruction)?.reference as? MethodReference
+            check(factory?.definingClass == "Lm80;" && factory.name == "i" &&
+                insns[parent + 4].opcode == Opcode.MOVE_RESULT_OBJECT &&
+                ctor?.definingClass == MENU_ITEM && ctor.name == "<init>" &&
+                add?.opcode == Opcode.INVOKE_VIRTUAL && add.registerCount == 2 &&
+                ref?.definingClass == MENU_LIST && ref.name == "E" && ref.returnType == "V")
+            remove.add(parentAdd)
+        }
+
+        check(remove.distinct().size == producers.sumOf { it.expected } + (if (hidePasswords != false) 1 else 0))
         remove.forEach { body.replaceInstruction(it, BuilderInstruction10x(Opcode.NOP)) }
 
-        val incognito = Fingerprint(definingClass = MENU_OWNER, name = "Q",
-            returnType = MENU_ITEM, parameters = emptyList()).method
-        val ib = checkNotNull(incognito.implementation)
-        check(ib.registerCount == 7 && ib.instructions.any {
-            (it as? NarrowLiteralInstruction)?.narrowLiteral == 0x7f01088a
-        })
-        val icon = ib.instructions.indices.single {
-            (ib.instructions[it] as? NarrowLiteralInstruction)?.narrowLiteral == 0x7f0902df
+        if (incognitoIcon != false) {
+            val incognito = Fingerprint(definingClass = MENU_OWNER, name = "Q",
+                returnType = MENU_ITEM, parameters = emptyList()).method
+            val ib = checkNotNull(incognito.implementation)
+            check(ib.registerCount == 7 && ib.instructions.any {
+                (it as? NarrowLiteralInstruction)?.narrowLiteral == 0x7f01088a
+            })
+            val icon = ib.instructions.indices.single {
+                (ib.instructions[it] as? NarrowLiteralInstruction)?.narrowLiteral == 0x7f0902df
+            }
+            val reg = (ib.instructions[icon] as OneRegisterInstruction).registerA
+            check(reg == 4 && ib.instructions[icon].opcode == Opcode.CONST)
+            ib.replaceInstruction(icon, BuilderInstruction31i(Opcode.CONST, reg, 0x7f09037a))
         }
-        val reg = (ib.instructions[icon] as OneRegisterInstruction).registerA
-        check(reg == 4 && ib.instructions[icon].opcode == Opcode.CONST)
-        ib.replaceInstruction(icon, BuilderInstruction31i(Opcode.CONST, reg, 0x7f09037a))
+
     }
 }
 private data class MenuProducer(val owner: String, val name: String, val args: List<String>, val expected: Int)
@@ -137,6 +154,7 @@ val titaniumCustomMenuCorners = patch(
     description = "Changes the visible browser menu corner radius in dp, preserving theme colors and stock padding. Removes the old fixed-radius outer background.",
     default = false
 ) {
+    category("Browser menu")
     compatibleWith(titaniumCompatibility)
     val radius by intOption(key = "radiusDp", default = 8,
         values = mapOf("Square (0 dp)" to 0, "4 dp" to 4, "8 dp" to 8, "12 dp" to 12, "16 dp" to 16, "24 dp" to 24),

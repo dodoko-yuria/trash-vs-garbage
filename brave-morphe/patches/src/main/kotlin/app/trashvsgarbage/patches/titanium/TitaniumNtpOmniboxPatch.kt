@@ -5,6 +5,7 @@ import app.morphe.patcher.extensions.InstructionExtensions.addInstructions
 import app.morphe.patcher.extensions.InstructionExtensions.addInstructionsWithLabels
 import app.morphe.patcher.util.smali.ExternalLabel
 import app.morphe.patcher.patch.mutableClassDefBy
+import app.morphe.patcher.patch.booleanOption
 import app.morphe.patcher.patch.patch
 import app.morphe.patcher.util.proxy.mutableTypes.MutableMethod
 import com.android.tools.smali.dexlib2.Opcode
@@ -37,7 +38,12 @@ val titaniumStandardNtpOmnibox = patch(
     description = "Uses the regular browser toolbar address bar on the new tab page instead of the large inline search box. Makes the unfocused new-tab fill transparent and hides search-engine logos. Keeps shortcuts, address editing and search.",
     default = false
 ) {
+    category("New tab and address bar")
     compatibleWith(titaniumCompatibility)
+    val transparentBackground by booleanOption(key = "transparentBackground", default = true,
+        title = "Transparent address bar", description = "Remove the background of the unfocused address bar on the new tab page.", required = true)
+    val hideSearchLogo by booleanOption(key = "hideSearchLogo", default = true,
+        title = "Hide search-engine logo", description = "Hide the logo and reclaim its reserved space on the new tab page. Website security indicators are retained.", required = true)
     execute {
         val mode = Fingerprint(
             definingClass = NTP_MANAGER, name = "c",
@@ -124,93 +130,97 @@ val titaniumStandardNtpOmnibox = patch(
         """.trimIndent())
         mode.addInstructions(0, "const/4 v0, 0x0\nreturn v0")
 
-        // B0 computes the location-bar fill color. Only override unfocused
-        // new-tab pages (regular and incognito), not arbitrary URLs.
-        val color = Fingerprint(definingClass = TOOLBAR, name = "B0",
-            returnType = "I", parameters = listOf("I")).method
-        val colorBody = checkNotNull(color.implementation)
-        check(colorBody.registerCount == 4 && (color.accessFlags and 8) == 0 &&
-            colorBody.instructions.any {
-                val r = (it as? ReferenceInstruction)?.reference as? MethodReference
-                r?.definingClass == "Lk1h;" && r.name == "b" && r.returnType == "I"
-            } &&
-            colorBody.instructions.any {
-                val f = (it as? ReferenceInstruction)?.reference as? FieldReference
-                f?.definingClass == TOOLBAR && f.name == "W0" && f.type == "I"
-            }) { "Titanium toolbar fill calculation changed" }
-        color.addInstructionsWithLabels(0, """
-            iget-object v0, p0, Lzbh;->u:Lyah;
-            if-eqz v0, :original
-            invoke-interface {v0}, Lyah;->k()Lorg/chromium/url/GURL;
-            move-result-object v0
-            if-eqz v0, :original
-            invoke-static {v0}, Lp1i;->l(Lorg/chromium/url/GURL;)Z
-            move-result v0
-            if-eqz v0, :original
-            iget-object v0, p0, ${TOOLBAR}->S:Lbr8;
-            if-eqz v0, :original
-            iget-object v0, v0, Lbr8;->u:Lorg/chromium/chrome/browser/omnibox/LocationBarLayout;
-            if-eqz v0, :original
-            invoke-virtual {v0}, Landroid/view/View;->hasFocus()Z
-            move-result v0
-            if-nez v0, :original
-            const/4 v0, 0x0
-            return v0
-        """.trimIndent(), ExternalLabel("original", 0))
+        if (transparentBackground != false) {
+            // B0 computes the location-bar fill color. Only override unfocused
+            // new-tab pages (regular and incognito), not arbitrary URLs.
+            val color = Fingerprint(definingClass = TOOLBAR, name = "B0",
+                returnType = "I", parameters = listOf("I")).method
+            val colorBody = checkNotNull(color.implementation)
+            check(colorBody.registerCount == 4 && (color.accessFlags and 8) == 0 &&
+                colorBody.instructions.any {
+                    val r = (it as? ReferenceInstruction)?.reference as? MethodReference
+                    r?.definingClass == "Lk1h;" && r.name == "b" && r.returnType == "I"
+                } &&
+                colorBody.instructions.any {
+                    val f = (it as? ReferenceInstruction)?.reference as? FieldReference
+                    f?.definingClass == TOOLBAR && f.name == "W0" && f.type == "I"
+                }) { "Titanium toolbar fill calculation changed" }
+            color.addInstructionsWithLabels(0, """
+                iget-object v0, p0, Lzbh;->u:Lyah;
+                if-eqz v0, :original
+                invoke-interface {v0}, Lyah;->k()Lorg/chromium/url/GURL;
+                move-result-object v0
+                if-eqz v0, :original
+                invoke-static {v0}, Lp1i;->l(Lorg/chromium/url/GURL;)Z
+                move-result v0
+                if-eqz v0, :original
+                iget-object v0, p0, ${TOOLBAR}->S:Lbr8;
+                if-eqz v0, :original
+                iget-object v0, v0, Lbr8;->u:Lorg/chromium/chrome/browser/omnibox/LocationBarLayout;
+                if-eqz v0, :original
+                invoke-virtual {v0}, Landroid/view/View;->hasFocus()Z
+                move-result v0
+                if-nez v0, :original
+                const/4 v0, 0x0
+                return v0
+            """.trimIndent(), ExternalLabel("original", 0))
+        }
 
-        // Status mediator i() specifically selects the search-engine logo
-        // path (both f() and l(int) call it). Leave the ordinary security
-        // status branch and site-information action untouched.
-        val logo = Fingerprint(definingClass = "Lb7f;", name = "i",
-            returnType = "Z", parameters = emptyList()).method
-        val logoBody = checkNotNull(logo.implementation)
-        check(logoBody.registerCount == 4 && (logo.accessFlags and 8) == 0 &&
-            logoBody.instructions.any {
+        if (hideSearchLogo != false) {
+            // Status mediator i() specifically selects the search-engine logo
+            // path (both f() and l(int) call it). Leave the ordinary security
+            // status branch and site-information action untouched.
+            val logo = Fingerprint(definingClass = "Lb7f;", name = "i",
+                returnType = "Z", parameters = emptyList()).method
+            val logoBody = checkNotNull(logo.implementation)
+            check(logoBody.registerCount == 4 && (logo.accessFlags and 8) == 0 &&
+                logoBody.instructions.any {
+                    val r = (it as? ReferenceInstruction)?.reference as? MethodReference
+                    r?.definingClass == "Lgza;" && r.name == "a" && r.returnType == "Z"
+                })
+            val logoConsumer = Fingerprint(definingClass = "Lb7f;", name = "f",
+                returnType = "V", parameters = emptyList()).method
+            check(checkNotNull(logoConsumer.implementation).instructions.any {
                 val r = (it as? ReferenceInstruction)?.reference as? MethodReference
-                r?.definingClass == "Lgza;" && r.name == "a" && r.returnType == "Z"
+                r?.definingClass == "Lorg/chromium/chrome/browser/omnibox/SearchEngineService;" ||
+                    (r?.definingClass == "Le7f;" && r.name == "<init>" &&
+                        r.parameterTypes.map { p -> p.toString() } == listOf("Landroid/graphics/Bitmap;"))
             })
-        val logoConsumer = Fingerprint(definingClass = "Lb7f;", name = "f",
-            returnType = "V", parameters = emptyList()).method
-        check(checkNotNull(logoConsumer.implementation).instructions.any {
-            val r = (it as? ReferenceInstruction)?.reference as? MethodReference
-            r?.definingClass == "Lorg/chromium/chrome/browser/omnibox/SearchEngineService;" ||
-                (r?.definingClass == "Le7f;" && r.name == "<init>" &&
-                    r.parameterTypes.map { p -> p.toString() } == listOf("Landroid/graphics/Bitmap;"))
-        })
-        logo.addInstructions(0, "const/4 v0, 0x0\nreturn v0")
+            logo.addInstructions(0, "const/4 v0, 0x0\nreturn v0")
 
-        // Status mediator n() publishes f7f.f, the visibility of the
-        // entire StatusView (n7f.d maps false to GONE, not INVISIBLE).
-        // The separate q property can reserve 56dp even without a logo.
-        // On NTP only, publish false so ConstraintLayout reclaims the
-        // full width. On all other pages the original status logic runs.
-        val status = Fingerprint(definingClass = "Lb7f;", name = "n",
-            returnType = "V", parameters = emptyList()).method
-        val statusBody = checkNotNull(status.implementation)
-        check(statusBody.registerCount == 4 && (status.accessFlags and 8) == 0 &&
-            statusBody.instructions.any {
-                val f = (it as? ReferenceInstruction)?.reference as? FieldReference
-                f?.definingClass == "Lf7f;" && f.name == "f" && f.type == "Lwgc;"
-            } && statusBody.instructions.count {
-                val r = (it as? ReferenceInstruction)?.reference as? MethodReference
-                r?.definingClass == "Lorg/chromium/ui/modelutil/PropertyModel;" &&
-                    r.name == "o" && r.returnType == "V" &&
-                    r.parameterTypes.map { p -> p.toString() } == listOf("Lwgc;", "Z")
-            } == 1) { "Titanium status visibility fingerprint changed" }
-        status.addInstructionsWithLabels(0, """
-            iget-object v0, p0, Lb7f;->w:Lfr8;
-            if-eqz v0, :original
-            invoke-interface {v0}, Lfr8;->k()Lorg/chromium/url/GURL;
-            move-result-object v0
-            invoke-static {v0}, Lbpa;->a(Lorg/chromium/url/GURL;)Z
-            move-result v0
-            if-eqz v0, :original
-            iget-object v0, p0, Lb7f;->r:Lorg/chromium/ui/modelutil/PropertyModel;
-            sget-object v1, Lf7f;->f:Lwgc;
-            const/4 v2, 0x0
-            invoke-virtual {v0, v1, v2}, Lorg/chromium/ui/modelutil/PropertyModel;->o(Lwgc;Z)V
-            return-void
-        """.trimIndent(), ExternalLabel("original", 0))
+            // Status mediator n() publishes f7f.f, the visibility of the
+            // entire StatusView (n7f.d maps false to GONE, not INVISIBLE).
+            // The separate q property can reserve 56dp even without a logo.
+            // On NTP only, publish false so ConstraintLayout reclaims the
+            // full width. On all other pages the original status logic runs.
+            val status = Fingerprint(definingClass = "Lb7f;", name = "n",
+                returnType = "V", parameters = emptyList()).method
+            val statusBody = checkNotNull(status.implementation)
+            check(statusBody.registerCount == 4 && (status.accessFlags and 8) == 0 &&
+                statusBody.instructions.any {
+                    val f = (it as? ReferenceInstruction)?.reference as? FieldReference
+                    f?.definingClass == "Lf7f;" && f.name == "f" && f.type == "Lwgc;"
+                } && statusBody.instructions.count {
+                    val r = (it as? ReferenceInstruction)?.reference as? MethodReference
+                    r?.definingClass == "Lorg/chromium/ui/modelutil/PropertyModel;" &&
+                        r.name == "o" && r.returnType == "V" &&
+                        r.parameterTypes.map { p -> p.toString() } == listOf("Lwgc;", "Z")
+                } == 1) { "Titanium status visibility fingerprint changed" }
+            status.addInstructionsWithLabels(0, """
+                iget-object v0, p0, Lb7f;->w:Lfr8;
+                if-eqz v0, :original
+                invoke-interface {v0}, Lfr8;->k()Lorg/chromium/url/GURL;
+                move-result-object v0
+                invoke-static {v0}, Lbpa;->a(Lorg/chromium/url/GURL;)Z
+                move-result v0
+                if-eqz v0, :original
+                iget-object v0, p0, Lb7f;->r:Lorg/chromium/ui/modelutil/PropertyModel;
+                sget-object v1, Lf7f;->f:Lwgc;
+                const/4 v2, 0x0
+                invoke-virtual {v0, v1, v2}, Lorg/chromium/ui/modelutil/PropertyModel;->o(Lwgc;Z)V
+                return-void
+            """.trimIndent(), ExternalLabel("original", 0))
+        }
 
     }
 }

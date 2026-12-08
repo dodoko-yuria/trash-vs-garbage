@@ -3,6 +3,7 @@ package app.trashvsgarbage.patches.titanium
 import app.morphe.patcher.Fingerprint
 import app.morphe.patcher.extensions.InstructionExtensions.addInstructionsWithLabels
 import app.morphe.patcher.patch.mutableClassDefBy
+import app.morphe.patcher.patch.booleanOption
 import app.morphe.patcher.patch.patch
 import app.morphe.patcher.util.proxy.mutableTypes.MutableMethod
 import com.android.tools.smali.dexlib2.Opcode
@@ -35,11 +36,18 @@ private val detailArgs = listOf(VIEW, STYLE)
 @Suppress("unused")
 val titaniumFullWidthSettings = patch(
     name = "Titanium: Full-width settings",
-    description = "Removes the outer horizontal row margins in the main and detail settings panes, keeping content padding and vertical spacing; removes permanent card fills while retaining ripple feedback.",
+    description = "Independently removes horizontal row margins and permanent card backgrounds, preserving vertical spacing and ripple feedback.",
     default = false
 ) {
+    category("Settings")
     compatibleWith(titaniumCompatibility)
+    val fullWidth by booleanOption(key = "fullWidth", default = true,
+        title = "Full-width rows", description = "Remove external horizontal margins from settings rows.", required = true)
+    val flatBackground by booleanOption(key = "flatBackground", default = true,
+        title = "Flat settings rows", description = "Remove permanent card fills while retaining ripple feedback.", required = true)
     execute {
+        if (flatBackground != false) flattenTitaniumSettingsRows()
+        if (fullWidth == false) return@execute
         val main = Fingerprint(
             definingClass = MAIN, name = "g", returnType = "V", parameters = offsetArgs
         ).method
@@ -78,8 +86,6 @@ val titaniumFullWidthSettings = patch(
         // v3 and v4 are already the original integer margin arguments.
         body.replaceInstruction(i - 3, BuilderInstruction11n(Opcode.CONST_4, 3, 0))
         body.replaceInstruction(i - 1, BuilderInstruction11n(Opcode.CONST_4, 4, 0))
-
-        flattenTitaniumSettingsRows()
 
         // The shared hd3.b routine is also used outside Settings. Replace
         // only its two callers within the settings-specific detail decorator.
