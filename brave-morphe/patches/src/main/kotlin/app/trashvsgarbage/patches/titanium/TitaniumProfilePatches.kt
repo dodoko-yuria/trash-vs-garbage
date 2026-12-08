@@ -29,7 +29,7 @@ private const val ADAPTER = "Lj7c;"
 @Suppress("unused")
 val titaniumDisableTranslate = patch(
     name = "Titanium: Disable Translate",
-    description = "Functionally disables Chromium page translation by setting its profile preference and blocking the tab translation gate. Hides translation controls but keeps language selection. Managed preferences remain under policy control. For UI-only hiding use Clean browser menu or Customize settings instead.",
+    description = "Functionally disables Chromium page translation by setting its profile preference and blocking the tab translation gate. Hides translation controls but keeps language selection. Managed preferences remain under policy control. For UI-only hiding of the menu action use Clean browser menu; Customize settings can hide the entire Languages entry without disabling translation.",
     default = false
 ) {
     category("Privacy and debloat")
@@ -154,7 +154,7 @@ private fun titaniumProfileDefaults(name: String, values: List<Pair<String, Bool
 /** Filter the visible preference list, retaining real preferences and all
  * listeners. The only modified boolean read is the audited adapter read.
  * Chained wrappers let independent future key filters coexist. */
-internal fun hideTitaniumPreferences(suffix: String, keys: List<String>) {
+internal fun hideTitaniumPreferences(suffix: String, keys: List<String>, mainSettingsOnly: Boolean = false) {
     val pref = mutableClassDefBy(PREF)
     check(pref.fields.any { it.name == "D" && it.type == "Ljava/lang/String;" && (it.accessFlags and 1) != 0 } &&
         pref.fields.any { it.name == "P" && it.type == "Z" && (it.accessFlags and 1) != 0 })
@@ -203,9 +203,32 @@ internal fun hideTitaniumPreferences(suffix: String, keys: List<String>) {
             if-nez v0, :hidden
         """.trimIndent()
     }
+    // The main preference screen in Qx.xml contains both unique section
+    // markers as direct siblings. The parent lookup does not depend on
+    // their visibility, and leaves matching keys on other screens alone.
+    val scope = if (mainSettingsOnly) {
+        check(pref.fields.any { it.name == "b0" && it.type == "Lf7c;" && (it.accessFlags and 1) != 0 })
+        val lookup = Fingerprint(definingClass = "Lf7c;", name = "i0",
+            returnType = PREF, parameters = listOf("Ljava/lang/CharSequence;")).method
+        check((lookup.accessFlags and 1) != 0)
+        """
+            iget-object v1, p0, ${PREF}->b0:Lf7c;
+            if-eqz v1, :fallback
+            const-string v0, "basics_section"
+            invoke-virtual {v1, v0}, Lf7c;->i0(Ljava/lang/CharSequence;)${PREF}
+            move-result-object v0
+            if-eqz v0, :fallback
+            const-string v0, "advanced_section"
+            invoke-virtual {v1, v0}, Lf7c;->i0(Ljava/lang/CharSequence;)${PREF}
+            move-result-object v0
+            if-eqz v0, :fallback
+        """.trimIndent()
+    } else ""
     helper.addInstructionsWithLabels(0, """
+        $scope
         iget-object v1, p0, ${PREF}->D:Ljava/lang/String;
         $tests
+        :fallback
         $fallback
         return v0
         :hidden

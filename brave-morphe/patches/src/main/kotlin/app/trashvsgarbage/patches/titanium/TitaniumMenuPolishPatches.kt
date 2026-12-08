@@ -302,7 +302,7 @@ val titaniumHideTabGroups = patch(
     val hideGroupActions by booleanOption(key = "hideGroupActions", default = true,
         title = "Hide group actions", description = "Hide Tab groups and New tab group in the browser menu plus audited tab-group context actions. Existing groups are not deleted; the underlying group service is retained.", required = true)
     val hideTabSettings by booleanOption(key = "hideTabSettings", default = true,
-        title = "Hide Tabs and tab groups entry", description = "Hide the entire parent entry in main Settings. To keep the page accessible and hide its individual controls, turn this off and use Customize settings.", required = true)
+        title = "Hide Tabs and tab groups entry", description = "Hide the Tabs and tab groups entry on the main Settings screen only. Turn off to keep access to all its original controls.", required = true)
     execute {
         if (hidePaneSwitcher != false) {
             val binderOwner = "Lk97;"
@@ -366,7 +366,7 @@ val titaniumHideTabGroups = patch(
                 suppressGroupRows(context, listOf(0x7f0100c4, 0x7f0100c6), sharedAppend = owner == "Lwyb;")
             }
         }
-        if (hideTabSettings != false) hideTitaniumPreferences("tabGroups", listOf("tabs"))
+        if (hideTabSettings != false) hideTitaniumPreferences("tabGroups", listOf("tabs"), mainSettingsOnly = true)
     }
 }
 
