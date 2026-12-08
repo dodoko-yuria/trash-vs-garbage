@@ -4,6 +4,7 @@ import app.morphe.patcher.Fingerprint
 import app.morphe.patcher.extensions.InstructionExtensions.addInstructions
 import app.morphe.patcher.extensions.InstructionExtensions.addInstructionsWithLabels
 import app.morphe.patcher.patch.intOption
+import app.morphe.patcher.patch.classDefBy
 import app.morphe.patcher.patch.mutableClassDefBy
 import app.morphe.patcher.patch.booleanOption
 import app.morphe.patcher.patch.patch
@@ -615,13 +616,13 @@ private fun filterTitaniumMenuRows(menu: MutableMethod, ids: Set<Int>) {
     val modelList = "Lcy8;"
     val supplier = "Lz80;"
     val itemKey = "Li80;"
-    check(mutableClassDefBy(MENU_ITEM).fields.any {
+    check(classDefBy(MENU_ITEM).fields.any {
         it.name == "b" && it.type == model && (it.accessFlags and 1) != 0
     })
-    check(mutableClassDefBy(listOwner).fields.any {
+    check(classDefBy(listOwner).fields.any {
         it.name == "s" && it.type == list && (it.accessFlags and 1) != 0
     })
-    check(mutableClassDefBy(itemKey).fields.any {
+    check(classDefBy(itemKey).fields.any {
         it.name == "a" && it.type == "Lygc;" && (it.accessFlags and 9) == 9
     })
     val keyInit = Fingerprint(definingClass = itemKey, name = "<clinit>",
@@ -645,17 +646,18 @@ private fun filterTitaniumMenuRows(menu: MutableMethod, ids: Set<Int>) {
     }
     filter.addInstructionsWithLabels(0, """
         if-eqz p0, :done
+        invoke-virtual {p0}, $list->size()I
+        move-result v8
+        if-lez v8, :done
         new-instance v0, $list
-        invoke-direct {v0}, $list-><init>()V
-        invoke-virtual {p0}, $list->iterator()Ljava/util/Iterator;
-        move-result-object v1
+        invoke-direct {v0, v8}, $list-><init>(I)V
+        const/4 v7, 0x0
         const/4 v2, 0x0
         :loop
-        invoke-interface {v1}, Ljava/util/Iterator;->hasNext()Z
-        move-result v3
-        if-eqz v3, :finish
-        invoke-interface {v1}, Ljava/util/Iterator;->next()Ljava/lang/Object;
+        if-ge v7, v8, :finish
+        invoke-virtual {p0, v7}, $list->get(I)Ljava/lang/Object;
         move-result-object v3
+        add-int/lit8 v7, v7, 0x1
         instance-of v4, v3, $MENU_ITEM
         if-eqz v4, :keep
         check-cast v3, $MENU_ITEM

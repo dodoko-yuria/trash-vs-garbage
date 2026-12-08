@@ -25,12 +25,12 @@ import com.android.tools.smali.dexlib2.immutable.reference.ImmutableMethodRefere
  * into constructors or method exits where R8 has reused receiver registers.
  * Keep actual preference objects in their hierarchy for non-null lookups. */
 internal fun hidePreferenceKeys(keys: List<String>) {
-    check(keys.isNotEmpty() && keys.all { it.matches(Regex("[a-z0-9_]+")) })
+    check(keys.isNotEmpty() && keys.all(bravePreferenceKeyPattern::matches))
     braveHiddenPreferenceKeys.addAll(keys)
 }
 
 private fun applyHiddenPreferenceKeys(keys: List<String>) {
-    check(keys.isNotEmpty() && keys.all { it.matches(Regex("[a-z0-9_]+")) })
+    check(keys.isNotEmpty() && keys.all(bravePreferenceKeyPattern::matches))
     val clazz = mutableClassDefBy(PREF)
     check(clazz.fields.any { it.name == "G" && it.type == "Ljava/lang/String;" && (it.accessFlags and 1) != 0 })
     val visibility = method(PREF, "J0", "V", listOf("Z"))
@@ -240,6 +240,7 @@ private fun addAdapterVisibilityFilter(hiddenName: String) {
 
 // These sets are scoped to one Patcher invocation by nativeExtraction's
 // dependency. Finalization runs after all selected contributors.
+private val bravePreferenceKeyPattern = Regex("[a-z0-9_]+")
 private val braveHiddenPreferenceKeys = linkedSetOf<String>()
 private val braveBlockedPreferenceKeys = linkedSetOf<String>()
 internal fun resetBravePreferenceFilters() {

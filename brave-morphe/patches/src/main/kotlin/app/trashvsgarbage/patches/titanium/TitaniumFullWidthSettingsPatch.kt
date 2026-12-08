@@ -2,6 +2,7 @@ package app.trashvsgarbage.patches.titanium
 
 import app.morphe.patcher.Fingerprint
 import app.morphe.patcher.extensions.InstructionExtensions.addInstructionsWithLabels
+import app.morphe.patcher.patch.classDefBy
 import app.morphe.patcher.patch.mutableClassDefBy
 import app.morphe.patcher.patch.booleanOption
 import app.morphe.patcher.patch.patch
@@ -90,7 +91,7 @@ val titaniumFullWidthSettings = patch(
         // The shared hd3.b routine is also used outside Settings. Replace
         // only its two callers within the settings-specific detail decorator.
         val clazz = mutableClassDefBy(DETAIL)
-        val style = mutableClassDefBy(STYLE)
+        val style = classDefBy(STYLE)
         check(listOf("c", "d", "g").all { name ->
             style.fields.any { it.name == name && it.type == "I" && (it.accessFlags and 1) != 0 }
         } && style.fields.any {

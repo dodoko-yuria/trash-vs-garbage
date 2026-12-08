@@ -38,7 +38,7 @@ private fun MutableMethod.menuCalls(owner: String, name: String, result: String,
     checkNotNull(implementation).instructions.mapIndexedNotNull { i, op ->
         val r = (op as? ReferenceInstruction)?.reference as? MethodReference
         i.takeIf { op is FiveRegisterInstruction &&
-            op.opcode in setOf(Opcode.INVOKE_VIRTUAL, Opcode.INVOKE_STATIC, Opcode.INVOKE_INTERFACE) &&
+            (op.opcode == Opcode.INVOKE_VIRTUAL || op.opcode == Opcode.INVOKE_STATIC || op.opcode == Opcode.INVOKE_INTERFACE) &&
             r?.definingClass == owner && r.name == name && r.returnType == result &&
             r.parameterTypes.map { it.toString() } == args }
     }
@@ -78,48 +78,52 @@ val titaniumCompactAppMenu = patch(
         title = "Right edge inset", description = "Space from the right edge, only used when right alignment is enabled.", required = true,
         validator = { it != null && it in 0..24 })
     execute {
+        val width = maxWidthDp ?: 280
+        if (width == 800 && alignRight == false) return@execute
         val target = Fingerprint(definingClass = APP_MENU, name = "l",
             parameters = listOf("Landroid/view/ContextThemeWrapper;", VIEW, "Z",
                 "Ljava/lang/Integer;", "Landroid/graphics/Rect;", "Z", "Z"),
             returnType = "V").method
         val body = checkNotNull(target.implementation)
         check(body.registerCount == 30)
-        val insns = body.instructions
-        val sites = target.menuCalls(RES, "getDimensionPixelSize", "I", listOf("I")).filter { i ->
-            i > 0 && i + 1 < insns.size &&
-                (insns[i - 1] as? NarrowLiteralInstruction)?.narrowLiteral == 0x7f080843 &&
-                (insns[i - 1] as? OneRegisterInstruction)?.registerA ==
-                    (insns[i] as FiveRegisterInstruction).registerD &&
-                insns[i + 1].opcode == Opcode.MOVE_RESULT &&
-                (insns[i + 1] as OneRegisterInstruction).registerA == 1
+        if (width != 800) {
+            val insns = body.instructions
+            val sites = target.menuCalls(RES, "getDimensionPixelSize", "I", listOf("I")).filter { i ->
+                i > 0 && i + 1 < insns.size &&
+                    (insns[i - 1] as? NarrowLiteralInstruction)?.narrowLiteral == 0x7f080843 &&
+                    (insns[i - 1] as? OneRegisterInstruction)?.registerA ==
+                        (insns[i] as FiveRegisterInstruction).registerD &&
+                    insns[i + 1].opcode == Opcode.MOVE_RESULT &&
+                    (insns[i + 1] as OneRegisterInstruction).registerA == 1
+            }
+            check(sites.size == 1 &&
+                target.menuCalls("Landroid/widget/PopupWindow;", "setWidth", "V", listOf("I")).size == 1 &&
+                target.menuCalls("Lwuh;", "b", "I", List(5) { "I" }).size == 1)
+            val name = "tvgCompactMenuMaxWidth"
+            val args = listOf(RES, "I")
+            val clazz = mutableClassDefBy(APP_MENU)
+            check(clazz.methods.none { it.name == name })
+            val helper = MutableMethod(ImmutableMethod(APP_MENU, name,
+                args.map { ImmutableMethodParameter(it, emptySet(), null) }, "I",
+                0x000a, emptySet(), emptySet(), ImmutableMethodImplementation(4,
+                    listOf(ImmutableInstruction11x(Opcode.RETURN, 3)), emptyList(), emptyList())))
+            helper.addInstructions(0, """
+                invoke-virtual {p0, p1}, ${RES}->getDimensionPixelSize(I)I
+                move-result v0
+                invoke-virtual {p0}, ${RES}->getDisplayMetrics()Landroid/util/DisplayMetrics;
+                move-result-object v1
+                iget v1, v1, Landroid/util/DisplayMetrics;->density:F
+                const p1, ${width.toFloat().toRawBits()}
+                mul-float v1, v1, p1
+                invoke-static {v1}, Ljava/lang/Math;->round(F)I
+                move-result v1
+                invoke-static {v0, v1}, Ljava/lang/Math;->min(II)I
+                move-result v0
+                return v0
+            """.trimIndent())
+            check(clazz.methods.add(helper))
+            target.replaceMenuCall(sites.single(), ImmutableMethodReference(APP_MENU, name, args, "I"))
         }
-        check(sites.size == 1 &&
-            target.menuCalls("Landroid/widget/PopupWindow;", "setWidth", "V", listOf("I")).size == 1 &&
-            target.menuCalls("Lwuh;", "b", "I", List(5) { "I" }).size == 1)
-        val name = "tvgCompactMenuMaxWidth"
-        val args = listOf(RES, "I")
-        val clazz = mutableClassDefBy(APP_MENU)
-        check(clazz.methods.none { it.name == name })
-        val helper = MutableMethod(ImmutableMethod(APP_MENU, name,
-            args.map { ImmutableMethodParameter(it, emptySet(), null) }, "I",
-            0x000a, emptySet(), emptySet(), ImmutableMethodImplementation(4,
-                listOf(ImmutableInstruction11x(Opcode.RETURN, 3)), emptyList(), emptyList())))
-        helper.addInstructions(0, """
-            invoke-virtual {p0, p1}, ${RES}->getDimensionPixelSize(I)I
-            move-result v0
-            invoke-virtual {p0}, ${RES}->getDisplayMetrics()Landroid/util/DisplayMetrics;
-            move-result-object v1
-            iget v1, v1, Landroid/util/DisplayMetrics;->density:F
-            const p1, ${(maxWidthDp ?: 280).toFloat().toRawBits()}
-            mul-float v1, v1, p1
-            invoke-static {v1}, Ljava/lang/Math;->round(F)I
-            move-result v1
-            invoke-static {v0, v1}, Ljava/lang/Math;->min(II)I
-            move-result v0
-            return v0
-        """.trimIndent())
-        check(clazz.methods.add(helper))
-        target.replaceMenuCall(sites.single(), ImmutableMethodReference(APP_MENU, name, args, "I"))
         if (alignRight != false) alignTitaniumMenuRight(target, rightInsetDp ?: 0)
     }
 }

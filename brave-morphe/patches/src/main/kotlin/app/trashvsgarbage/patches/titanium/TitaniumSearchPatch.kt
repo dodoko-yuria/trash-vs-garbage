@@ -4,6 +4,7 @@ import app.morphe.patcher.Fingerprint
 import app.morphe.patcher.extensions.InstructionExtensions.addInstructions
 import app.morphe.patcher.extensions.InstructionExtensions.addInstructionsWithLabels
 import app.morphe.patcher.patch.booleanOption
+import app.morphe.patcher.patch.classDefBy
 import app.morphe.patcher.patch.mutableClassDefBy
 import app.morphe.patcher.patch.patch
 import app.morphe.patcher.util.proxy.mutableTypes.MutableMethod
@@ -55,7 +56,7 @@ val titaniumHideSearch = patch(
             ).method
             val body = checkNotNull(setter.implementation)
             check(body.registerCount == 6 && (setter.accessFlags and 8) == 0)
-            val properties = mutableClassDefBy("Lw97;")
+            val properties = classDefBy("Lw97;")
             check(listOf("d", "f").all { name ->
                 properties.fields.any {
                     it.name == name && it.type == "Lwgc;" && (it.accessFlags and 0x19) == 0x19

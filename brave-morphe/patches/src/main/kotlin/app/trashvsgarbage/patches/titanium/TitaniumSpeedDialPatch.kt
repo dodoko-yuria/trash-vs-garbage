@@ -59,6 +59,7 @@ val titaniumImproveSpeedDial = patch(
         val clearStrip = flatStrip != false
         val clearTiles = flatTiles != false
         flattenTitaniumSpeedDial(clearStrip, clearTiles)
+        if (reduceDp == 0 && !shrinkHorizontal && !clearStrip) return@execute
         val clazz = mutableClassDefBy(NTP)
         val inflate = Fingerprint(definingClass = NTP, name = "onFinishInflate",
             returnType = "V", parameters = emptyList(),
@@ -88,8 +89,7 @@ val titaniumImproveSpeedDial = patch(
             listOf(ImmutableMethodParameter(VIEW, emptySet(), null)), "V",
             0x000a, emptySet(), emptySet(), ImmutableMethodImplementation(6,
                 listOf(ImmutableInstruction10x(Opcode.RETURN_VOID)), emptyList(), emptyList())))
-        helper.addInstructionsWithLabels(0, """
-            ${if (clearStrip) "invoke-static {p0}, ${NTP}->tvgFlatShortcutStrip(${VIEW})V" else ""}
+        val layoutCode = """
             invoke-virtual {p0}, ${VIEW}->getLayoutParams()${PARAMS}
             move-result-object v0
             instance-of v1, v0, ${MARGINS}
@@ -118,6 +118,10 @@ val titaniumImproveSpeedDial = patch(
             iput v1, v0, ${PARAMS}->width:I
             """.trimIndent() else "iput v2, v0, ${MARGINS}->topMargin:I"}
             invoke-virtual {p0, v0}, ${VIEW}->setLayoutParams(${PARAMS})V
+        """.trimIndent()
+        helper.addInstructionsWithLabels(0, """
+            ${if (clearStrip) "invoke-static {p0}, ${NTP}->tvgFlatShortcutStrip(${VIEW})V" else ""}
+            ${if (reduceDp != 0 || shrinkHorizontal) layoutCode else ""}
             :done
             return-void
         """.trimIndent())
@@ -169,6 +173,8 @@ val titaniumImproveSpeedDial = patch(
             check(fields.size == 3 && fields.map { it.second }.toSet() == setOf("g", "h", "q"))
             fields.forEach { (j, _) -> sm.replaceInstruction(j, BuilderInstruction11n(Opcode.CONST_4, 0, 0)) }
         }
+
+        if (reduceDp == 0) return@execute
 
         // Lnq9.a resets the vertical margin to 24 or 32dp. Reduce that
         // particular dimension lookup, rather than editing shared resources.
