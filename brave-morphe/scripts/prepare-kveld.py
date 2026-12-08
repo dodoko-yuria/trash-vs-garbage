@@ -27,7 +27,11 @@ def git(*args):
 
 def upstream(temp, archive):
     if archive:
-        if hashlib.sha256(archive.read_bytes()).hexdigest() != LOCK["archive_sha256"]:
+        digest = hashlib.sha256()
+        with archive.open("rb") as stream:
+            for chunk in iter(lambda: stream.read(1024 * 1024), b""):
+                digest.update(chunk)
+        if digest.hexdigest() != LOCK["archive_sha256"]:
             raise RuntimeError("Kveld archive SHA-256 mismatch")
         with zipfile.ZipFile(archive) as z:
             if z.comment.decode("ascii") != LOCK["commit"]:
@@ -65,17 +69,16 @@ def stage(source, output):
         raise RuntimeError(f"Output already exists: {output}")
     shutil.copytree(PROJECT, output, ignore=shutil.ignore_patterns(".gradle", "build", ".git", "*.apk", "*.mpp"))
     dest = output / PACKAGE
-    shutil.copytree(source / PACKAGE, dest)
-    # Only import Brave, Chromium-family support, universal patches and
-    # their shared helpers. The upstream snapshot remains pinned. Local
-    # TVG patches live in a different package and are not filtered.
+    # Filter before copying, not after. Keep root-level source files and
+    # the exact same pinned package subset.
+    package_source = source / PACKAGE
     keep = {"brave", "chromium", "universal", "shared"}
-    directories = {p.name for p in dest.iterdir() if p.is_dir()}
+    directories = {p.name for p in package_source.iterdir() if p.is_dir()}
     if not {"brave", "universal", "shared"}.issubset(directories):
         raise RuntimeError(f"Unexpected Kveld package layout: {sorted(directories)}")
     removed = sorted(directories - keep)
-    for name in removed:
-        shutil.rmtree(dest / name)
+    shutil.copytree(package_source, dest, ignore=lambda directory, names:
+                    removed if Path(directory) == package_source else [])
     # Retain shared Android extension sources for retained patch dependencies.
     shutil.copytree(source / "extensions", output / "extensions")
     print(f"Excluded Kveld app-specific packages: {', '.join(removed)}")

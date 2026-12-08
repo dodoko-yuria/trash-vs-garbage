@@ -26,6 +26,11 @@ import com.android.tools.smali.dexlib2.immutable.reference.ImmutableMethodRefere
  * Keep actual preference objects in their hierarchy for non-null lookups. */
 internal fun hidePreferenceKeys(keys: List<String>) {
     check(keys.isNotEmpty() && keys.all { it.matches(Regex("[a-z0-9_]+")) })
+    braveHiddenPreferenceKeys.addAll(keys)
+}
+
+private fun applyHiddenPreferenceKeys(keys: List<String>) {
+    check(keys.isNotEmpty() && keys.all { it.matches(Regex("[a-z0-9_]+")) })
     val clazz = mutableClassDefBy(PREF)
     check(clazz.fields.any { it.name == "G" && it.type == "Ljava/lang/String;" && (it.accessFlags and 1) != 0 })
     val visibility = method(PREF, "J0", "V", listOf("Z"))
@@ -35,7 +40,7 @@ internal fun hidePreferenceKeys(keys: List<String>) {
     check(checkNotNull(visibility.implementation).registerCount == 3 &&
         checkNotNull(assign.implementation).registerCount == 3 &&
         checkNotNull(group.implementation).registerCount == 9)
-    val name = "tvgHidden_" + keys.first()
+    val name = "tvgHidden_selected"
     check(clazz.methods.none { it.name == name })
     val helper = MutableMethod(ImmutableMethod(
         PREF, name, listOf(ImmutableMethodParameter("Ljava/lang/String;", emptySet(), null)),
@@ -84,6 +89,10 @@ internal fun hidePreferenceKeys(keys: List<String>) {
 
 /** Change only explicitly named boolean writes. */
 internal fun preventPrefEnable(keys: List<String>) {
+    braveBlockedPreferenceKeys.addAll(keys)
+}
+
+private fun applyBlockedPreferenceKeys(keys: List<String>) {
     val setter = method(PREFS, "f", "V", listOf("Ljava/lang/String;", "Z"))
     check(checkNotNull(setter.implementation).registerCount == 5 && (setter.accessFlags and 8) == 0)
     val tests = keys.distinct().joinToString("\n") { key ->
@@ -227,4 +236,17 @@ private fun addAdapterVisibilityFilter(hiddenName: String) {
     } else {
         target.replaceInvoke(index, ref)
     }
+}
+
+// These sets are scoped to one Patcher invocation by nativeExtraction's
+// dependency. Finalization runs after all selected contributors.
+private val braveHiddenPreferenceKeys = linkedSetOf<String>()
+private val braveBlockedPreferenceKeys = linkedSetOf<String>()
+internal fun resetBravePreferenceFilters() {
+    braveHiddenPreferenceKeys.clear()
+    braveBlockedPreferenceKeys.clear()
+}
+internal fun applyBravePreferenceFilters() {
+    if (braveHiddenPreferenceKeys.isNotEmpty()) applyHiddenPreferenceKeys(braveHiddenPreferenceKeys.toList())
+    if (braveBlockedPreferenceKeys.isNotEmpty()) applyBlockedPreferenceKeys(braveBlockedPreferenceKeys.toList())
 }

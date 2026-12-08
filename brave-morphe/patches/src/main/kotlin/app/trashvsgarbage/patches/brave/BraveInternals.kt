@@ -39,8 +39,31 @@ internal val braveCompatibility = Compatibility(
  * https://codeberg.org/kveld9/kveld-morphe-patches
  * Keep native libraries extracted on installation; never edit libchrome.so.
  */
+private val braveSharedPreferenceHooks = patch {
+    execute {
+        resetBravePreferenceFilters()
+        braveProfileWrites.clear()
+    }
+    finalize {
+        try {
+            applyBravePreferenceFilters()
+            if (braveProfileWrites.isNotEmpty()) {
+                // The old entry hooks were prepended, hence executed in reverse
+                // contributor order. Retain that ordering for independent keys.
+                val writes = braveProfileWrites.asReversed().flatMap { it.values }
+                applyProfileDefaults("tvgSelectedProfileDefaults", writes,
+                    braveProfileWrites.any { it.externalAutofill })
+            }
+        } finally {
+            resetBravePreferenceFilters()
+            braveProfileWrites.clear()
+        }
+    }
+}
+
 internal val nativeExtraction = patch {
     compatibleWith(braveCompatibility)
+    dependsOn(braveSharedPreferenceHooks)
     execute {
         document("AndroidManifest.xml").use { doc ->
             val app = doc.getElementsByTagName("application").item(0) as? Element
@@ -110,8 +133,21 @@ internal fun hideSettings(owner: String, target: MutableMethod, keys: List<Strin
     target.beforeVoidReturns(code, 4)
 }
 
-/** Independent helper per patch. Preserve managed prefs, skip off-the-record profiles. */
+/** Collect selected profile writes; preserve managed prefs and OTR checks. */
+private data class BraveProfileWrite(val name: String, val values: List<Pair<String, Boolean>>, val externalAutofill: Boolean)
+private val braveProfileWrites = mutableListOf<BraveProfileWrite>()
+
 internal fun installProfileDefaults(
+    helperName: String,
+    values: List<Pair<String, Boolean>>,
+    externalAutofill: Boolean = false
+) {
+    check(braveProfileWrites.none { it.name == helperName })
+    check(values.all { (key, value) -> braveProfileWrites.flatMap { it.values }.none { it.first == key && it.second != value } }) { "Conflicting Brave profile defaults" }
+    braveProfileWrites.add(BraveProfileWrite(helperName, values, externalAutofill))
+}
+
+private fun applyProfileDefaults(
     helperName: String,
     values: List<Pair<String, Boolean>>,
     externalAutofill: Boolean = false
@@ -136,7 +172,7 @@ internal fun installProfileDefaults(
         move-result-object v0
         if-eqz v0, :defaults_end
     """.trimIndent()
-    val body = values.mapIndexed { i, (key, value) ->
+    val body = values.distinct().mapIndexed { i, (key, value) ->
         val externalGuard = if (externalAutofill && key == "autofill.using_virtual_view_structure") """
             const-string v1, "autofill.third_party_password_managers_allowed"
             invoke-virtual {v0, v1}, $PREFS->b(Ljava/lang/String;)Z

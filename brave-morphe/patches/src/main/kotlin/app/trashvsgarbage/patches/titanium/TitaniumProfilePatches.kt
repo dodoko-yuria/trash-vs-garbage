@@ -3,6 +3,7 @@ package app.trashvsgarbage.patches.titanium
 import app.morphe.patcher.Fingerprint
 import app.morphe.patcher.extensions.InstructionExtensions.addInstructions
 import app.morphe.patcher.extensions.InstructionExtensions.addInstructionsWithLabels
+import app.morphe.patcher.patch.classDefBy
 import app.morphe.patcher.patch.mutableClassDefBy
 import app.morphe.patcher.patch.patch
 import app.morphe.patcher.util.proxy.mutableTypes.MutableMethod
@@ -26,6 +27,19 @@ private const val PREFS = "Lorg/chromium/components/prefs/PrefService;"
 private const val PREF = "Landroidx/preference/Preference;"
 private const val ADAPTER = "Lj7c;"
 
+private val titaniumProfileWrites = linkedMapOf<String, List<Pair<String, Boolean>>>()
+private val titaniumSharedProfileDefaults = patch {
+    execute { titaniumProfileWrites.clear() }
+    finalize {
+        try {
+            val values = titaniumProfileWrites.values.toList().asReversed().flatten().distinct()
+            if (values.isNotEmpty()) applyTitaniumProfileDefaults("tvgSelectedProfileDefaults", values)
+        } finally {
+            titaniumProfileWrites.clear()
+        }
+    }
+}
+
 @Suppress("unused")
 val titaniumDisableTranslate = patch(
     name = "Titanium: Disable Translate",
@@ -34,6 +48,7 @@ val titaniumDisableTranslate = patch(
 ) {
     category("Privacy and debloat")
     compatibleWith(titaniumCompatibility)
+    dependsOn(titaniumSharedProfileDefaults)
     execute {
         val gate = Fingerprint(
             definingClass = "Leoh;", name = "d", returnType = "Z",
@@ -71,6 +86,7 @@ val titaniumDisableSync = patch(
 ) {
     category("Privacy and debloat")
     compatibleWith(titaniumCompatibility)
+    dependsOn(titaniumSharedProfileDefaults)
     execute {
         titaniumProfileDefaults("tvgDisableSync", listOf(
             "sync.managed" to true, "auto_open_synced_tab_groups" to false
@@ -82,14 +98,22 @@ val titaniumDisableSync = patch(
 
 /** Titanium uses Profile.i() for OTR and Profile.h() for a nonzero native
  * pointer, unlike Brave's obfuscated API. Preserve managed prefs and never
- * recreate services. Distinct helper methods allow independent selection. */
+ * recreate services. Selected defaults share one profile callback. */
 private fun titaniumProfileDefaults(name: String, values: List<Pair<String, Boolean>>) {
+    check(name !in titaniumProfileWrites)
+    check(values.all { (key, value) -> titaniumProfileWrites.values.flatten().none { it.first == key && it.second != value } }) {
+        "Conflicting Titanium profile defaults"
+    }
+    titaniumProfileWrites[name] = values
+}
+
+private fun applyTitaniumProfileDefaults(name: String, values: List<Pair<String, Boolean>>) {
     val callback = Fingerprint(
         definingClass = MANAGER, name = "onProfileAdded", returnType = "V",
         parameters = listOf(PROFILE)
     ).method
     check(checkNotNull(callback.implementation).registerCount == 3 && (callback.accessFlags and 8) != 0)
-    val profile = mutableClassDefBy(PROFILE)
+    val profile = classDefBy(PROFILE)
     check(profile.fields.any { it.name == "a" &&
         it.type == "Lorg/chromium/chrome/browser/profiles/OtrProfileId;" } &&
         profile.fields.any { it.name == "b" && it.type == "J" })
@@ -155,7 +179,7 @@ private fun titaniumProfileDefaults(name: String, values: List<Pair<String, Bool
  * listeners. The only modified boolean read is the audited adapter read.
  * Chained wrappers let independent future key filters coexist. */
 internal fun hideTitaniumPreferences(suffix: String, keys: List<String>, mainSettingsOnly: Boolean = false) {
-    val pref = mutableClassDefBy(PREF)
+    val pref = classDefBy(PREF)
     check(pref.fields.any { it.name == "D" && it.type == "Ljava/lang/String;" && (it.accessFlags and 1) != 0 } &&
         pref.fields.any { it.name == "P" && it.type == "Z" && (it.accessFlags and 1) != 0 })
     val target = Fingerprint(
@@ -200,7 +224,7 @@ internal fun hideTitaniumPreferences(suffix: String, keys: List<String>, mainSet
             const-string v0, "$key"
             invoke-virtual {v0, v1}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
             move-result v0
-            if-nez v0, :hidden
+            if-nez v0, :matched
         """.trimIndent()
     }
     // The main preference screen in Qx.xml contains both unique section
@@ -225,14 +249,18 @@ internal fun hideTitaniumPreferences(suffix: String, keys: List<String>, mainSet
         """.trimIndent()
     } else ""
     helper.addInstructionsWithLabels(0, """
-        $scope
+        iget-boolean v0, p0, ${PREF}->P:Z
+        if-eqz v0, :hidden
         iget-object v1, p0, ${PREF}->D:Ljava/lang/String;
         $tests
-        :fallback
-        $fallback
-        return v0
+        goto :fallback
+        :matched
+        $scope
         :hidden
         const/4 v0, 0x0
+        return v0
+        :fallback
+        $fallback
         return v0
     """.trimIndent())
     check(clazz.methods.add(helper))
@@ -253,6 +281,7 @@ val titaniumDisablePasswordManager = patch(
 ) {
     category("Privacy and debloat")
     compatibleWith(titaniumCompatibility)
+    dependsOn(titaniumSharedProfileDefaults)
     execute {
         val provider = Fingerprint(
             definingClass = "Lorg/chromium/chrome/browser/autofill/AutofillClientProviderUtils;",

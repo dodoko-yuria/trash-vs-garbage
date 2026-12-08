@@ -4,6 +4,7 @@ import app.morphe.patcher.Fingerprint
 import app.morphe.patcher.extensions.InstructionExtensions.addInstructions
 import app.morphe.patcher.extensions.InstructionExtensions.addInstructionsWithLabels
 import app.morphe.patcher.patch.document
+import app.morphe.patcher.patch.classDefBy
 import app.morphe.patcher.patch.mutableClassDefBy
 import app.morphe.patcher.util.proxy.mutableTypes.MutableMethod
 import com.android.tools.smali.dexlib2.builder.instruction.BuilderInstruction35c
@@ -327,9 +328,9 @@ private fun synchronizeTitaniumSettingsHeader() {
     val managerClass = mutableClassDefBy(manager)
     check(mapOf("b" to "Z", "x" to host, "K" to "Z", "h" to tx).all { (name, type) ->
         managerClass.fields.any { it.name == name && it.type == type && (it.accessFlags and 1) != 0 }
-    } && mutableClassDefBy(host).fields.any {
+    } && classDefBy(host).fields.any {
         it.name == "t" && it.type == "Landroid/os/Handler;" && (it.accessFlags and 1) != 0
-    } && mutableClassDefBy(tx).fields.any {
+    } && classDefBy(tx).fields.any {
         it.name == "r" && it.type == manager && (it.accessFlags and 1) != 0
     })
     val flush = Fingerprint(definingClass = manager, name = "F", returnType = "V",

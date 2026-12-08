@@ -2,6 +2,7 @@ package app.trashvsgarbage.patches.brave
 
 import app.morphe.patcher.extensions.InstructionExtensions.addInstructionsWithLabels
 import app.morphe.patcher.extensions.InstructionExtensions.addInstructions
+import app.morphe.patcher.patch.classDefBy
 import app.morphe.patcher.patch.mutableClassDefBy
 import app.morphe.patcher.patch.patch
 import app.morphe.patcher.util.proxy.mutableTypes.MutableMethod
@@ -285,7 +286,7 @@ private fun synchronizeSettingsHeaderTransaction() {
         managerClass.fields.any { it.name == name && it.type == type && (it.accessFlags and 1) != 0 }
     } && hostClass.fields.any {
         it.name == "w" && it.type == "Landroid/os/Handler;" && (it.accessFlags and 1) != 0
-    } && mutableClassDefBy(tx).fields.any {
+    } && classDefBy(tx).fields.any {
         it.name == "r" && it.type == manager && (it.accessFlags and 1) != 0
     }) { "Settings fragment manager safety fields changed" }
     val flushMethod = method(manager, "F", "V", emptyList())

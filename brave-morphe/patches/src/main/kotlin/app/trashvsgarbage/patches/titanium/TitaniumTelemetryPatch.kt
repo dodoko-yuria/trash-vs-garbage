@@ -30,16 +30,6 @@ val titaniumDisableTelemetry = patch(
         check(checkNotNull(consent.implementation).registerCount == 3 && (consent.accessFlags and 8) == 0)
         consent.addInstructions(0, "const/4 v0, 0x0\nreturn v0")
 
-        val setter = Fingerprint(
-            definingClass = "Lorg/chromium/base/shared_preferences/SharedPreferencesManager;",
-            name = "k", returnType = "V", parameters = listOf("Ljava/lang/String;", "Z")
-        ).method
-        check(checkNotNull(setter.implementation).registerCount == 3 && (setter.accessFlags and 8) == 0)
-        // The stock method has no local register, so do not borrow its
-        // live receiver. Use a new static helper frame instead of a v0 hook.
-        // Persisted consent is not required for the above gate override.
-        // Leave the generic setter intact for other shared preferences.
-
         val crash = Fingerprint(
             definingClass = "Ldl9;", name = "a", returnType = "Ljava/lang/Integer;",
             parameters = emptyList(), strings = listOf(

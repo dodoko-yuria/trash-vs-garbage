@@ -19,7 +19,6 @@ import app.morphe.patcher.patch.patch
 import app.morphe.patcher.patch.resourceFile
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
-import java.io.ByteArrayOutputStream
 import org.w3c.dom.Element
 
 /**
@@ -99,11 +98,11 @@ val titaniumRussianSettings = patch(
             english.entries.size == 4448 && russian.entries.keys == english.entries.keys) {
             "Titanium locale PAK fingerprint changed"
         }
+        val placeholders = Regex("""\$\d+""")
         for ((id, translation) in chromiumRussian) {
             val original = english.entries[id] ?: error("Missing Chromium string ID $id")
             val previous = russian.entries.getValue(id)
             check(original.contentEquals(previous)) { "Chromium string $id is already localized or changed" }
-            val placeholders = Regex("""\$\d+""")
             check(placeholders.findAll(original.toString(Charsets.UTF_8)).map { it.value }.toList().sorted() ==
                 placeholders.findAll(translation).map { it.value }.toList().sorted()) {
                 "Chromium string $id has mismatched format placeholders"
@@ -157,23 +156,24 @@ private fun readPak(data: ByteArray): Pak {
 private fun writePak(pak: Pak): ByteArray {
     val entries = pak.entries.toSortedMap()
     check(entries.size <= 65535)
-    val header = ByteBuffer.allocate(12 + (entries.size + 1) * 6).order(ByteOrder.LITTLE_ENDIAN)
-    header.putInt(5).put(pak.encoding.toByte()).put(byteArrayOf(0, 0, 0))
-    header.putShort(entries.size.toShort()).putShort(0.toShort())
-    var offset = header.capacity()
+    val headerSize = 12 + (entries.size + 1) * 6
+    val size = Math.addExact(headerSize, entries.values.fold(0) { total, bytes -> Math.addExact(total, bytes.size) })
+    val output = ByteBuffer.allocate(size).order(ByteOrder.LITTLE_ENDIAN)
+    output.putInt(5).put(pak.encoding.toByte()).put(byteArrayOf(0, 0, 0))
+    output.putShort(entries.size.toShort()).putShort(0.toShort())
+    var offset = headerSize
     for ((id, bytes) in entries) {
         check(id in 1..65535)
-        header.putShort(id.toShort()).putInt(offset)
+        output.putShort(id.toShort()).putInt(offset)
         offset += bytes.size
     }
-    header.putShort(0.toShort()).putInt(offset)
-    val output = ByteArrayOutputStream(offset)
-    output.write(header.array())
-    entries.values.forEach { output.write(it) }
-    return output.toByteArray()
+    output.putShort(0.toShort()).putInt(offset)
+    check(output.position() == headerSize && offset == size)
+    entries.values.forEach { output.put(it) }
+    return output.array()
 }
 
-private val androidRussian = mapOf(
+private val androidRussian by lazy { mapOf(
     0x7f141004 to "Выберите, включать ли историю Titanium для персонализации сервисов Google",
     0x7f141022 to "Ярлыки открываются в Titanium",
     0x7f141039 to "Быстрый поиск Titanium",
@@ -610,9 +610,9 @@ private val androidRussian = mapOf(
     0x7f140bc1 to "Когда Titanium обнаруживает события безопасности, сведения о них передаются администратору. Это может включать URL и заголовки посещённых страниц, URL страниц, с которых вы копировали данные, имена файлов или метаданные, IP-адреса, сбои браузера или вкладок, а также имя пользователя для входа в веб-приложения, на устройство и в Titanium.",
     0x7f140bc2 to "Ваше имя пользователя на устройстве и в Titanium",
     0x7f1411c7 to "Электронный кошелёк  •  %1\$s"
-)
+) }
 
-private val chromiumRussian = mapOf(
+private val chromiumRussian by lazy { mapOf(
     989 to "Titanium не может читать данные из своего каталога данных или записывать их в него:\n\n\$1",
     991 to "Ваш профиль создан в более новой версии Titanium.\n\nНекоторые функции могут быть недоступны. Укажите другой каталог профиля или используйте более новую версию Titanium.",
     993 to "Файл настроек повреждён или недействителен.\n\nTitanium не может восстановить настройки.",
@@ -897,7 +897,7 @@ private val chromiumRussian = mapOf(
     40142 to "<h4>Шаг 1. Войдите в сеть</h4>\n    <p>В сетях Wi-Fi, например в кафе или аэропортах, может требоваться вход. Чтобы открыть страницу входа, перейдите на страницу с <code>http://</code>.</p>\n    <ol>\n    <li>Откройте любой сайт с <code>http://</code>, например <a href=\"http://example.com\" target=\"_blank\">http://example.com</a>.</li>\n    <li>На открывшейся странице войдите в сеть для доступа к интернету.</li>\n    </ol>\n    <h4>Шаг 2. Откройте страницу в режиме инкогнито (только на компьютере)</h4>\n    <p>Откройте посещённую страницу в окне инкогнито.</p>\n    <p>Если она открылась, возможно, одно из расширений Titanium работает неправильно. Чтобы исправить ошибку, отключите расширение.</p>\n    <h4>Шаг 3. Обновите операционную систему</h4>\n    <p>Убедитесь, что на устройстве установлены последние обновления.</p>\n    <h4>Шаг 4. Временно отключите антивирус</h4>\n    <p>Ошибка может возникать, если антивирус обеспечивает защиту или проверку HTTPS и мешает Titanium обеспечить безопасность.</p>\n    <p>Чтобы выявить причину, временно отключите антивирус. Если страница заработает, настройте исключение проверки HTTPS для защищённых сайтов в соответствии с рекомендациями разработчика антивируса.</p>\n    <p>Не забудьте снова включить антивирус после проверки.</p>\n    <h4>Шаг 5. Получите дополнительную помощь</h4>\n    <p>Если ошибка сохраняется, обратитесь к владельцу сайта.</p>",
     40550 to "Пользовательский агент",
     51218 to "посещено"
-)
+) }
 
 /** A small fallback for titles/summaries materialized as CharSequence by
  * stock preferences. Developer options is a literal in the target DEX.
