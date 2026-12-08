@@ -57,216 +57,549 @@ private fun polishHelper(owner: String, name: String, args: List<String>, regist
         0x000a, emptySet(), emptySet(), ImmutableMethodImplementation(registers,
             listOf(ImmutableInstruction10x(Opcode.RETURN_VOID)), emptyList(), emptyList())))
 
-/** Remove just the visible rows at their original append sites. Keep
- * settings-side data clearing, Android Autofill, and underlying translation
- * handlers. Use the existing monochrome incognito vector (res/lT.xml). */
+/** Aggregate selected visibility patches once per patching run. The unnamed
+ * dependency is reset on execute and finalized after all selected patches.
+ * No global setting in the APK and no per-item runtime hooks. */
+private val selectedMenuIds = linkedSetOf<Int>()
+private val selectedLegacyMenuActions = linkedSetOf<String>()
+private val titaniumMenuVisibility = patch {
+    execute {
+        selectedMenuIds.clear()
+        selectedLegacyMenuActions.clear()
+    }
+    finalize {
+        try {
+            if (selectedMenuIds.isNotEmpty() || selectedLegacyMenuActions.isNotEmpty()) {
+                val menu = Fingerprint(definingClass = MENU_OWNER, name = "g",
+                    returnType = "Lcy8;", parameters = emptyList()).method
+                check(checkNotNull(menu.implementation).registerCount == 35)
+                if (selectedLegacyMenuActions.isNotEmpty()) removeTitaniumLegacyMenuRows(menu,
+                    "hideBrowsingData" in selectedLegacyMenuActions,
+                    "hidePasswords" in selectedLegacyMenuActions,
+                    "hideTranslate" in selectedLegacyMenuActions)
+                if (selectedMenuIds.isNotEmpty()) filterTitaniumMenuRows(menu, selectedMenuIds)
+            }
+        } finally {
+            selectedMenuIds.clear()
+            selectedLegacyMenuActions.clear()
+        }
+    }
+}
+
 @Suppress("unused")
-val titaniumCleanBrowserMenu = patch(
-    name = "Titanium: Clean browser menu",
-    description = "Customize the overflow menu and supported static submenus without disabling browser features. Tab-group commands belong to Hide tab groups and pane switcher. Quick actions can be hidden as a row. New hide options are off by default.",
+val titaniumMenuHideBrowsingData = patch(
+    name = "Titanium: Hide Delete browsing data (menu)",
+    description = "Remove the menu shortcut; clearing data in Settings remains available.",
     default = false
 ) {
     category("Browser menu")
     compatibleWith(titaniumCompatibility)
-    val hideBrowsingData by booleanOption(key = "hideBrowsingData", default = true,
-        title = "Hide Delete browsing data", description = "Remove the menu shortcut; clearing data in Settings remains available.", required = true)
-    val hidePasswords by booleanOption(key = "hidePasswords", default = true,
-        title = "Hide Passwords and autofill", description = "Remove the browser menu entry without disabling Android Autofill.", required = true)
-    val hideTranslate by booleanOption(key = "hideTranslate", default = true,
-        title = "Hide Translate", description = "Remove the Translate menu action without changing translation preferences.", required = true)
-    val incognitoIcon by booleanOption(key = "incognitoIcon", default = true,
-        title = "Use incognito icon", description = "Use the original hat-and-glasses icon instead of the generic new-tab icon.", required = true)
-    val hideNewTab by booleanOption(key = "hideNewTab", default = false,
-        title = "Hide New tab", description = "Removes the New tab command from the overflow menu. The tab overview can still create tabs.", required = true)
-    val hideIncognitoTab by booleanOption(key = "hideIncognitoTab", default = false,
-        title = "Hide New Incognito tab", description = "Removes the New Incognito tab command. Does not disable private browsing or close existing private tabs.", required = true)
-    val hideNewWindow by booleanOption(key = "hideNewWindow", default = false,
-        title = "Hide New window / Incognito window", description = "Hides both regular and private new-window commands where Titanium offers multi-window browsing.", required = true)
-    val hideHistory by booleanOption(key = "hideHistory", default = false,
-        title = "Hide History", description = "Hides the browser history shortcut. Visits continue to be recorded according to the existing profile settings.", required = true)
-    val hideRecentTabs by booleanOption(key = "hideRecentTabs", default = false,
-        title = "Hide Recent tabs", description = "Hides Recent tabs, including access to recently closed and synced tabs from this menu. Does not clear their data.", required = true)
-    val hideDownloads by booleanOption(key = "hideDownloads", default = false,
-        title = "Hide Downloads", description = "Hides the downloads-list shortcut. Downloading files and Android download notifications continue to work.", required = true)
-    val hideBookmarks by booleanOption(key = "hideBookmarks", default = false,
-        title = "Hide Bookmarks and lists", description = "Hides the Bookmarks and lists entry. Saved bookmarks, reading lists and bookmark actions remain intact.", required = true)
-    val hideExtensions by booleanOption(key = "hideExtensions", default = false,
+    dependsOn(titaniumMenuVisibility)
+    execute { selectedLegacyMenuActions.add("hideBrowsingData") }
+}
+
+@Suppress("unused")
+val titaniumMenuHideTranslate = patch(
+    name = "Titanium: Hide Translate (menu)",
+    description = "Remove the Translate menu action without changing translation preferences.",
+    default = false
+) {
+    category("Browser menu")
+    compatibleWith(titaniumCompatibility)
+    dependsOn(titaniumMenuVisibility)
+    execute { selectedLegacyMenuActions.add("hideTranslate") }
+}
+
+@Suppress("unused")
+val titaniumHideExtensionsMenu = patch(
+    name = "Titanium: Hide Extensions menu",
+    description = "Hide the Extensions parent entry or selected commands in its static submenu. To keep the submenu accessible, turn off Hide Extensions and select only the child commands. Installed extensions are not disabled.",
+    default = false
+) {
+    category("Browser menu")
+    compatibleWith(titaniumCompatibility)
+    dependsOn(titaniumMenuVisibility)
+    val hideExtensions by booleanOption(key = "hideExtensions", default = true,
         title = "Hide Extensions", description = "Hides the Extensions parent submenu. Installed extensions remain enabled. The separate Open extensions menu command has its own option.", required = true)
-    val hideSaveShare by booleanOption(key = "hideSaveShare", default = false,
-        title = "Hide Save and share", description = "Hides the Save and share parent menu and its audited variants. Does not disable sharing via Android or other browser surfaces.", required = true)
-    val hideFind by booleanOption(key = "hideFind", default = false,
-        title = "Hide Find in page", description = "Hides Find in page from the overflow menu. Does not change page content or ordinary address-bar search.", required = true)
-    val hideMoreTools by booleanOption(key = "hideMoreTools", default = false,
-        title = "Hide More tools", description = "Hides the More tools parent row, including access to its child actions from the browser menu.", required = true)
-    val hideDesktopSite by booleanOption(key = "hideDesktopSite", default = false,
-        title = "Hide Desktop site", description = "Hides the desktop-site toggle in both ordinary and checked-row variants. The current website mode and site settings remain unchanged.", required = true)
-    val hideDarkTheme by booleanOption(key = "hideDarkTheme", default = false,
-        title = "Hide Dark theme", description = "Hides the audited Dark theme menu variants. Does not change the active browser theme or darken-websites preference.", required = true)
-    val hideSettings by booleanOption(key = "hideSettings", default = false,
-        title = "Hide Settings", description = "Hides the Settings shortcut in the overflow menu. Browser preferences and stored values are retained; repatch with this option off to restore the entry.", required = true)
-    val hideHome by booleanOption(key = "hideHome", default = false,
-        title = "Hide Homepage", description = "Hides the Homepage menu entry, not the homepage setting or the home toolbar button.", required = true)
-    val hideSiteControls by booleanOption(key = "hideSiteControls", default = false,
-        title = "Hide Site controls / Page info", description = "Hides the audited Site controls and Page info menu actions. Does not alter permissions, certificate checks or the address-bar security indicator.", required = true)
-    val hideZoom by booleanOption(key = "hideZoom", default = false,
-        title = "Hide Zoom", description = "Hides the Zoom command from the menu. Existing zoom levels and accessibility settings are preserved.", required = true)
-    val hideInstall by booleanOption(key = "hideInstall", default = false,
-        title = "Hide Install and create shortcut", description = "Hides the Install and create shortcut action. Existing installed web apps and home-screen shortcuts are retained.", required = true)
-    val hideLens by booleanOption(key = "hideLens", default = false,
-        title = "Hide Google Lens", description = "Hides the Google Lens search action for the current tab. Does not remove the Lens implementation or affect other search providers.", required = true)
-    val hideImageDescriptions by booleanOption(key = "hideImageDescriptions", default = false,
-        title = "Hide Image descriptions", description = "Hides the menu action that starts or stops automatic image descriptions. Does not turn off accessibility services.", required = true)
-    val hideListen by booleanOption(key = "hideListen", default = false,
-        title = "Hide Listen to page / feed", description = "Hides Listen to this page and Listen to the feed where these actions are available. Does not stop existing playback.", required = true)
-    val hideOpenInApp by booleanOption(key = "hideOpenInApp", default = false,
-        title = "Hide Open in app", description = "Hides the Open in app and Open with menu variants. Android link handling outside the menu remains unchanged.", required = true)
-    val hidePrint by booleanOption(key = "hidePrint", default = false,
-        title = "Hide Print", description = "Hides the Print menu action. Does not disable Android's print service.", required = true)
-    val hideTrackPrice by booleanOption(key = "hideTrackPrice", default = false,
-        title = "Hide Price tracking", description = "Hides Track price and Stop tracking price actions. Existing price tracking is not cancelled.", required = true)
-    val hideGemini by booleanOption(key = "hideGemini", default = false,
-        title = "Hide Ask Gemini", description = "Hides Ask Gemini from the menu. Does not disable the underlying service or its other entry points.", required = true)
-    val hideTtc by booleanOption(key = "hideTtc", default = false,
-        title = "Hide TTC", description = "Hides the TTC action exposed by Titanium. Does not alter the TTC feature state.", required = true)
-    val hideWindowManagement by booleanOption(key = "hideWindowManagement", default = false,
-        title = "Hide Move / manage windows", description = "Hides Move to other window and Manage windows. Existing browser windows remain open.", required = true)
-    val hideSelectTabs by booleanOption(key = "hideSelectTabs", default = false,
-        title = "Hide Select tabs", description = "Hides the Select tabs command in the tab overview overflow menu. Does not remove existing tabs.", required = true)
-    val hideCloseTabs by booleanOption(key = "hideCloseTabs", default = false,
-        title = "Hide Close all tabs / Incognito tabs", description = "Hides Close all tabs and Close all Incognito tabs. Individual tab closing remains available.", required = true)
-    val hideSetDefault by booleanOption(key = "hideSetDefault", default = false,
-        title = "Hide Make Titanium default", description = "Hides the browser-menu invitation to make Titanium the default. The separate Hide default browser setting patch controls Settings.", required = true)
-    val hideQuickActions by booleanOption(key = "hideQuickActions", default = false,
-        title = "Hide entire top quick-action row", description = "Hides the complete quick-action row (navigation, bookmark, download, reload and related actions). The regular toolbar is unaffected.", required = true)
     val hideManageExtensions by booleanOption(key = "hideManageExtensions", default = false,
         title = "Hide Manage extensions (submenu)", description = "Hides Manage extensions in the Extensions submenu. Installed extensions and chrome://extensions/ remain accessible by other routes.", required = true)
     val hideExtensionStore by booleanOption(key = "hideExtensionStore", default = false,
         title = "Hide Chrome Web Store (submenu)", description = "Hides the Chrome Web Store shortcut in the Extensions submenu. Does not block the store website.", required = true)
     val hideOpenExtensionMenu by booleanOption(key = "hideOpenExtensionMenu", default = false,
         title = "Hide Open extensions menu", description = "Hides the Open extensions menu command wherever this audited item ID is used, including the Extensions submenu.", required = true)
+    execute {
+        if (hideExtensions != false) selectedMenuIds.addAll(listOf(0x7f010528))
+        if (hideManageExtensions == true) selectedMenuIds.addAll(listOf(0x7f01076a))
+        if (hideExtensionStore == true) selectedMenuIds.addAll(listOf(0x7f01052f))
+        if (hideOpenExtensionMenu == true) selectedMenuIds.addAll(listOf(0x7f010511))
+    }
+}
+
+@Suppress("unused")
+val titaniumHidePasswordsMenu = patch(
+    name = "Titanium: Hide Passwords and autofill menu",
+    description = "Hide the parent menu or individual shortcuts to passwords, payment methods and addresses. Turn off the parent option to retain access to unhidden submenu entries. Does not change saved passwords or Autofill.",
+    default = false
+) {
+    category("Browser menu")
+    compatibleWith(titaniumCompatibility)
+    dependsOn(titaniumMenuVisibility)
+    val hidePasswords by booleanOption(key = "hidePasswords", default = true,
+        title = "Hide Passwords and autofill", description = "Remove the browser menu entry without disabling Android Autofill.", required = true)
     val hideGooglePasswords by booleanOption(key = "hideGooglePasswords", default = false,
         title = "Hide Google Password Manager (submenu)", description = "Hides the Google Password Manager shortcut in the Passwords and autofill submenu. Does not change password saving or Android Autofill.", required = true)
     val hidePaymentMethods by booleanOption(key = "hidePaymentMethods", default = false,
         title = "Hide Payment methods (submenu)", description = "Hides the payment-methods shortcut in the Passwords and autofill submenu. Saved payment methods are retained.", required = true)
     val hideAddresses by booleanOption(key = "hideAddresses", default = false,
         title = "Hide Addresses (submenu)", description = "Hides the addresses/contact-info shortcut in the Passwords and autofill submenu. Does not delete saved addresses.", required = true)
+    execute {
+        if (hidePasswords != false) selectedLegacyMenuActions.add("hidePasswords")
+        if (hideGooglePasswords == true) selectedMenuIds.addAll(listOf(0x7f01060d))
+        if (hidePaymentMethods == true) selectedMenuIds.addAll(listOf(0x7f010994))
+        if (hideAddresses == true) selectedMenuIds.addAll(listOf(0x7f0100d5))
+    }
+}
+
+@Suppress("unused")
+val titaniumHideShareMenu = patch(
+    name = "Titanium: Hide Save and share menu",
+    description = "Hide the parent menu or individual audited sharing commands. Turn off Hide Save and share to keep the submenu. Android sharing and the clipboard are unaffected.",
+    default = false
+) {
+    category("Browser menu")
+    compatibleWith(titaniumCompatibility)
+    dependsOn(titaniumMenuVisibility)
+    val hideSaveShare by booleanOption(key = "hideSaveShare", default = true,
+        title = "Hide Save and share", description = "Hides the Save and share parent menu and its audited variants. Does not disable sharing via Android or other browser surfaces.", required = true)
     val hideCopyLink by booleanOption(key = "hideCopyLink", default = false,
         title = "Hide Copy link (submenu)", description = "Hides the Copy link menu command. Clipboard access and copying text elsewhere are unchanged.", required = true)
     val hideSendDevice by booleanOption(key = "hideSendDevice", default = false,
         title = "Hide Send to your device (submenu)", description = "Hides Send to your device from the audited menu. Does not disable sync.", required = true)
     val hideQr by booleanOption(key = "hideQr", default = false,
         title = "Hide Create QR code (submenu)", description = "Hides the Create QR code command. Does not remove the QR generation implementation.", required = true)
+    execute {
+        if (hideSaveShare != false) selectedMenuIds.addAll(listOf(0x7f010b04, 0x7f010bc0))
+        if (hideCopyLink == true) selectedMenuIds.addAll(listOf(0x7f01037d))
+        if (hideSendDevice == true) selectedMenuIds.addAll(listOf(0x7f010ba4))
+        if (hideQr == true) selectedMenuIds.addAll(listOf(0x7f010a52))
+    }
+}
+
+@Suppress("unused")
+val titaniumHideHistoryMenu = patch(
+    name = "Titanium: Hide History menu",
+    description = "Hide History or the separate Recent tabs command. Turn off Hide History to retain the parent entry. Does not erase or disable history.",
+    default = false
+) {
+    category("Browser menu")
+    compatibleWith(titaniumCompatibility)
+    dependsOn(titaniumMenuVisibility)
+    val hideHistory by booleanOption(key = "hideHistory", default = true,
+        title = "Hide History", description = "Hides the browser history shortcut. Visits continue to be recorded according to the existing profile settings.", required = true)
+    val hideRecentTabs by booleanOption(key = "hideRecentTabs", default = false,
+        title = "Hide Recent tabs", description = "Hides Recent tabs, including access to recently closed and synced tabs from this menu. Does not clear their data.", required = true)
+    execute {
+        if (hideHistory != false) selectedMenuIds.addAll(listOf(0x7f010655))
+        if (hideRecentTabs == true) selectedMenuIds.addAll(listOf(0x7f010a92))
+    }
+}
+
+@Suppress("unused")
+val titaniumHideMoreToolsMenu = patch(
+    name = "Titanium: Hide More tools menu",
+    description = "Hide the More tools parent entry or selected audited tool commands. Child item IDs are filtered wherever present in the supported menus. Turn off the parent option to retain access.",
+    default = false
+) {
+    category("Browser menu")
+    compatibleWith(titaniumCompatibility)
+    dependsOn(titaniumMenuVisibility)
+    val hideMoreTools by booleanOption(key = "hideMoreTools", default = true,
+        title = "Hide More tools", description = "Hides the More tools parent row, including access to its child actions from the browser menu.", required = true)
+    val hidePrint by booleanOption(key = "hidePrint", default = false,
+        title = "Hide Print", description = "Hides the Print menu action. Does not disable Android's print service.", required = true)
     val hidePaintPreview by booleanOption(key = "hidePaintPreview", default = false,
         title = "Hide Paint preview (submenu)", description = "Hides Show Paint Preview from the audited menu. Does not change page rendering.", required = true)
     execute {
-        val menu = Fingerprint(definingClass = MENU_OWNER, name = "g",
-            returnType = "Lcy8;", parameters = emptyList()).method
-        val body = checkNotNull(menu.implementation)
-        check(body.registerCount == 35)
-        val insns = body.instructions
-        val remove = mutableListOf<Int>()
-        val producers = buildList {
-            if (hideBrowsingData != false) add(MenuProducer(MENU_OWNER, "U", emptyList(), 4))
-            if (hideTranslate != false) add(MenuProducer("La90;", "o", listOf("Z"), 2))
-        }
-        for ((owner, name, args, expected) in producers) {
-            val producer = Fingerprint(definingClass = owner, name = name,
-                returnType = MENU_ITEM, parameters = args).method
-            val id = if (name == "U") 0x7f010a5f else 0x7f010df9
-            check(checkNotNull(producer.implementation).instructions.any {
-                (it as? NarrowLiteralInstruction)?.narrowLiteral == id
-            })
-            val calls = menu.polishCalls(owner, name, MENU_ITEM, args)
-            check(calls.size == expected) { "Menu producer changed: $owner/$name" }
-            calls.forEach { i ->
-                check(i + 2 < insns.size && insns[i + 1].opcode == Opcode.MOVE_RESULT_OBJECT)
-                val add = insns[i + 2] as? FiveRegisterInstruction
-                val r = (add as? ReferenceInstruction)?.reference as? MethodReference
-                check(add?.opcode == Opcode.INVOKE_VIRTUAL && add.registerCount == 2 &&
-                    add.registerD == (insns[i + 1] as OneRegisterInstruction).registerA &&
-                    r?.definingClass == MENU_LIST && r.name == "E" &&
-                    r.returnType == "V" && r.parameterTypes.map { it.toString() } == listOf("Ljava/lang/Object;"))
-                remove.add(i + 2)
-            }
-        }
-        if (hidePasswords != false) {
-            val parent = insns.indices.single { (insns[it] as? NarrowLiteralInstruction)?.narrowLiteral == 0x7f010986 }
-            val parentAdd = parent + 6
-            val add = insns[parentAdd] as? FiveRegisterInstruction
-            val ref = (add as? ReferenceInstruction)?.reference as? MethodReference
-            val factory = (insns[parent + 3] as? ReferenceInstruction)?.reference as? MethodReference
-            val ctor = (insns[parent + 5] as? ReferenceInstruction)?.reference as? MethodReference
-            check(factory?.definingClass == "Lm80;" && factory.name == "i" &&
-                insns[parent + 4].opcode == Opcode.MOVE_RESULT_OBJECT &&
-                ctor?.definingClass == MENU_ITEM && ctor.name == "<init>" &&
-                add?.opcode == Opcode.INVOKE_VIRTUAL && add.registerCount == 2 &&
-                ref?.definingClass == MENU_LIST && ref.name == "E" && ref.returnType == "V")
-            remove.add(parentAdd)
-        }
-
-        check(remove.distinct().size == producers.sumOf { it.expected } + (if (hidePasswords != false) 1 else 0))
-        remove.forEach { body.replaceInstruction(it, BuilderInstruction10x(Opcode.NOP)) }
-
-        if (incognitoIcon != false) {
-            val incognito = Fingerprint(definingClass = MENU_OWNER, name = "Q",
-                returnType = MENU_ITEM, parameters = emptyList()).method
-            val ib = checkNotNull(incognito.implementation)
-            check(ib.registerCount == 7 && ib.instructions.any {
-                (it as? NarrowLiteralInstruction)?.narrowLiteral == 0x7f01088a
-            })
-            val icon = ib.instructions.indices.single {
-                (ib.instructions[it] as? NarrowLiteralInstruction)?.narrowLiteral == 0x7f0902df
-            }
-            val reg = (ib.instructions[icon] as OneRegisterInstruction).registerA
-            check(reg == 4 && ib.instructions[icon].opcode == Opcode.CONST)
-            ib.replaceInstruction(icon, BuilderInstruction31i(Opcode.CONST, reg, 0x7f09037a))
-        }
-        val additionalIds = buildSet {
-            if (hideNewTab == true) addAll(listOf(0x7f010897))
-            if (hideIncognitoTab == true) addAll(listOf(0x7f01088a))
-            if (hideNewWindow == true) addAll(listOf(0x7f01089a, 0x7f01088b))
-            if (hideHistory == true) addAll(listOf(0x7f010655))
-            if (hideRecentTabs == true) addAll(listOf(0x7f010a92))
-            if (hideDownloads == true) addAll(listOf(0x7f010454))
-            if (hideBookmarks == true) addAll(listOf(0x7f0101f4))
-            if (hideExtensions == true) addAll(listOf(0x7f010528))
-            if (hideSaveShare == true) addAll(listOf(0x7f010b04, 0x7f010bc0))
-            if (hideFind == true) addAll(listOf(0x7f01055c))
-            if (hideMoreTools == true) addAll(listOf(0x7f0107f9))
-            if (hideDesktopSite == true) addAll(listOf(0x7f010ab2, 0x7f010ab3))
-            if (hideDarkTheme == true) addAll(listOf(0x7f01014a, 0x7f01014b))
-            if (hideSettings == true) addAll(listOf(0x7f0109f4))
-            if (hideHome == true) addAll(listOf(0x7f010668))
-            if (hideSiteControls == true) addAll(listOf(0x7f0106ca))
-            if (hideZoom == true) addAll(listOf(0x7f01095d))
-            if (hideInstall == true) addAll(listOf(0x7f010e11))
-            if (hideLens == true) addAll(listOf(0x7f010712))
-            if (hideImageDescriptions == true) addAll(listOf(0x7f0105e4))
-            if (hideListen == true) addAll(listOf(0x7f010a7a, 0x7f010728))
-            if (hideOpenInApp == true) addAll(listOf(0x7f0108f4, 0x7f010910))
-            if (hidePrint == true) addAll(listOf(0x7f010a1d))
-            if (hideTrackPrice == true) addAll(listOf(0x7f0104b1, 0x7f010426))
-            if (hideGemini == true) addAll(listOf(0x7f0105f2))
-            if (hideTtc == true) addAll(listOf(0x7f010dfb))
-            if (hideWindowManagement == true) addAll(listOf(0x7f010801, 0x7f010765))
-            if (hideSelectTabs == true) addAll(listOf(0x7f0107c3))
-            if (hideCloseTabs == true) addAll(listOf(0x7f0102cc, 0x7f0102d2))
-            if (hideSetDefault == true) addAll(listOf(0x7f0103d4))
-            if (hideQuickActions == true) addAll(listOf(0x7f010687))
-            if (hideManageExtensions == true) addAll(listOf(0x7f01076a))
-            if (hideExtensionStore == true) addAll(listOf(0x7f01052f))
-            if (hideOpenExtensionMenu == true) addAll(listOf(0x7f010511))
-            if (hideGooglePasswords == true) addAll(listOf(0x7f01060d))
-            if (hidePaymentMethods == true) addAll(listOf(0x7f010994))
-            if (hideAddresses == true) addAll(listOf(0x7f0100d5))
-            if (hideCopyLink == true) addAll(listOf(0x7f01037d))
-            if (hideSendDevice == true) addAll(listOf(0x7f010ba4))
-            if (hideQr == true) addAll(listOf(0x7f010a52))
-            if (hidePaintPreview == true) addAll(listOf(0x7f010969))
-        }
-        if (additionalIds.isNotEmpty()) filterTitaniumMenuRows(menu, additionalIds)
+        if (hideMoreTools != false) selectedMenuIds.addAll(listOf(0x7f0107f9))
+        if (hidePrint == true) selectedMenuIds.addAll(listOf(0x7f010a1d))
+        if (hidePaintPreview == true) selectedMenuIds.addAll(listOf(0x7f010969))
     }
 }
+
+@Suppress("unused")
+val titaniumReplaceIncognitoMenuIcon = patch(
+    name = "Titanium: Replace Incognito menu icon",
+    description = "Use the original hat-and-glasses icon instead of the generic new-tab icon.",
+    default = false
+) {
+    category("Appearance")
+    compatibleWith(titaniumCompatibility)
+    execute {
+        val incognito = Fingerprint(definingClass = MENU_OWNER, name = "Q",
+            returnType = MENU_ITEM, parameters = emptyList()).method
+        val ib = checkNotNull(incognito.implementation)
+        check(ib.registerCount == 7 && ib.instructions.any {
+            (it as? NarrowLiteralInstruction)?.narrowLiteral == 0x7f01088a
+        })
+        val icon = ib.instructions.indices.single {
+            (ib.instructions[it] as? NarrowLiteralInstruction)?.narrowLiteral == 0x7f0902df
+        }
+        val reg = (ib.instructions[icon] as OneRegisterInstruction).registerA
+        check(reg == 4 && ib.instructions[icon].opcode == Opcode.CONST)
+        ib.replaceInstruction(icon, BuilderInstruction31i(Opcode.CONST, reg, 0x7f09037a))
+    }
+}
+
+@Suppress("unused")
+val titaniumMenuHideNewTab = patch(
+    name = "Titanium: Hide New tab (menu)",
+    description = "Removes the New tab command from the overflow menu. The tab overview can still create tabs.",
+    default = false
+) {
+    category("Browser menu")
+    compatibleWith(titaniumCompatibility)
+    dependsOn(titaniumMenuVisibility)
+    execute { selectedMenuIds.addAll(listOf(0x7f010897)) }
+}
+
+@Suppress("unused")
+val titaniumMenuHideIncognitoTab = patch(
+    name = "Titanium: Hide New Incognito tab (menu)",
+    description = "Removes the New Incognito tab command. Does not disable private browsing or close existing private tabs.",
+    default = false
+) {
+    category("Browser menu")
+    compatibleWith(titaniumCompatibility)
+    dependsOn(titaniumMenuVisibility)
+    execute { selectedMenuIds.addAll(listOf(0x7f01088a)) }
+}
+
+@Suppress("unused")
+val titaniumMenuHideNewWindow = patch(
+    name = "Titanium: Hide New window / Incognito window (menu)",
+    description = "Hides both regular and private new-window commands where Titanium offers multi-window browsing.",
+    default = false
+) {
+    category("Browser menu")
+    compatibleWith(titaniumCompatibility)
+    dependsOn(titaniumMenuVisibility)
+    execute { selectedMenuIds.addAll(listOf(0x7f01089a, 0x7f01088b)) }
+}
+
+@Suppress("unused")
+val titaniumMenuHideDownloads = patch(
+    name = "Titanium: Hide Downloads (menu)",
+    description = "Hides the downloads-list shortcut. Downloading files and Android download notifications continue to work.",
+    default = false
+) {
+    category("Browser menu")
+    compatibleWith(titaniumCompatibility)
+    dependsOn(titaniumMenuVisibility)
+    execute { selectedMenuIds.addAll(listOf(0x7f010454)) }
+}
+
+@Suppress("unused")
+val titaniumMenuHideBookmarks = patch(
+    name = "Titanium: Hide Bookmarks and lists (menu)",
+    description = "Hides the Bookmarks and lists entry. Saved bookmarks, reading lists and bookmark actions remain intact.",
+    default = false
+) {
+    category("Browser menu")
+    compatibleWith(titaniumCompatibility)
+    dependsOn(titaniumMenuVisibility)
+    execute { selectedMenuIds.addAll(listOf(0x7f0101f4)) }
+}
+
+@Suppress("unused")
+val titaniumMenuHideFind = patch(
+    name = "Titanium: Hide Find in page (menu)",
+    description = "Hides Find in page from the overflow menu. Does not change page content or ordinary address-bar search.",
+    default = false
+) {
+    category("Browser menu")
+    compatibleWith(titaniumCompatibility)
+    dependsOn(titaniumMenuVisibility)
+    execute { selectedMenuIds.addAll(listOf(0x7f01055c)) }
+}
+
+@Suppress("unused")
+val titaniumMenuHideDesktopSite = patch(
+    name = "Titanium: Hide Desktop site (menu)",
+    description = "Hides the desktop-site toggle in both ordinary and checked-row variants. The current website mode and site settings remain unchanged.",
+    default = false
+) {
+    category("Browser menu")
+    compatibleWith(titaniumCompatibility)
+    dependsOn(titaniumMenuVisibility)
+    execute { selectedMenuIds.addAll(listOf(0x7f010ab2, 0x7f010ab3)) }
+}
+
+@Suppress("unused")
+val titaniumMenuHideDarkTheme = patch(
+    name = "Titanium: Hide Dark theme (menu)",
+    description = "Hides the audited Dark theme menu variants. Does not change the active browser theme or darken-websites preference.",
+    default = false
+) {
+    category("Browser menu")
+    compatibleWith(titaniumCompatibility)
+    dependsOn(titaniumMenuVisibility)
+    execute { selectedMenuIds.addAll(listOf(0x7f01014a, 0x7f01014b)) }
+}
+
+@Suppress("unused")
+val titaniumMenuHideSettings = patch(
+    name = "Titanium: Hide Settings (menu)",
+    description = "Hides the Settings shortcut in the overflow menu. Browser preferences and stored values are retained; repatch with this option off to restore the entry.",
+    default = false
+) {
+    category("Browser menu")
+    compatibleWith(titaniumCompatibility)
+    dependsOn(titaniumMenuVisibility)
+    execute { selectedMenuIds.addAll(listOf(0x7f0109f4)) }
+}
+
+@Suppress("unused")
+val titaniumMenuHideHome = patch(
+    name = "Titanium: Hide Homepage (menu)",
+    description = "Hides the Homepage menu entry, not the homepage setting or the home toolbar button.",
+    default = false
+) {
+    category("Browser menu")
+    compatibleWith(titaniumCompatibility)
+    dependsOn(titaniumMenuVisibility)
+    execute { selectedMenuIds.addAll(listOf(0x7f010668)) }
+}
+
+@Suppress("unused")
+val titaniumMenuHideSiteControls = patch(
+    name = "Titanium: Hide Site controls / Page info (menu)",
+    description = "Hides the audited Site controls and Page info menu actions. Does not alter permissions, certificate checks or the address-bar security indicator.",
+    default = false
+) {
+    category("Browser menu")
+    compatibleWith(titaniumCompatibility)
+    dependsOn(titaniumMenuVisibility)
+    execute { selectedMenuIds.addAll(listOf(0x7f0106ca)) }
+}
+
+@Suppress("unused")
+val titaniumMenuHideZoom = patch(
+    name = "Titanium: Hide Zoom (menu)",
+    description = "Hides the Zoom command from the menu. Existing zoom levels and accessibility settings are preserved.",
+    default = false
+) {
+    category("Browser menu")
+    compatibleWith(titaniumCompatibility)
+    dependsOn(titaniumMenuVisibility)
+    execute { selectedMenuIds.addAll(listOf(0x7f01095d)) }
+}
+
+@Suppress("unused")
+val titaniumMenuHideInstall = patch(
+    name = "Titanium: Hide Install and create shortcut (menu)",
+    description = "Hides the Install and create shortcut action. Existing installed web apps and home-screen shortcuts are retained.",
+    default = false
+) {
+    category("Browser menu")
+    compatibleWith(titaniumCompatibility)
+    dependsOn(titaniumMenuVisibility)
+    execute { selectedMenuIds.addAll(listOf(0x7f010e11)) }
+}
+
+@Suppress("unused")
+val titaniumMenuHideLens = patch(
+    name = "Titanium: Hide Google Lens (menu)",
+    description = "Hides the Google Lens search action for the current tab. Does not remove the Lens implementation or affect other search providers.",
+    default = false
+) {
+    category("Browser menu")
+    compatibleWith(titaniumCompatibility)
+    dependsOn(titaniumMenuVisibility)
+    execute { selectedMenuIds.addAll(listOf(0x7f010712)) }
+}
+
+@Suppress("unused")
+val titaniumMenuHideImageDescriptions = patch(
+    name = "Titanium: Hide Image descriptions (menu)",
+    description = "Hides the menu action that starts or stops automatic image descriptions. Does not turn off accessibility services.",
+    default = false
+) {
+    category("Browser menu")
+    compatibleWith(titaniumCompatibility)
+    dependsOn(titaniumMenuVisibility)
+    execute { selectedMenuIds.addAll(listOf(0x7f0105e4)) }
+}
+
+@Suppress("unused")
+val titaniumMenuHideListen = patch(
+    name = "Titanium: Hide Listen to page / feed (menu)",
+    description = "Hides Listen to this page and Listen to the feed where these actions are available. Does not stop existing playback.",
+    default = false
+) {
+    category("Browser menu")
+    compatibleWith(titaniumCompatibility)
+    dependsOn(titaniumMenuVisibility)
+    execute { selectedMenuIds.addAll(listOf(0x7f010a7a, 0x7f010728)) }
+}
+
+@Suppress("unused")
+val titaniumMenuHideOpenInApp = patch(
+    name = "Titanium: Hide Open in app (menu)",
+    description = "Hides the Open in app and Open with menu variants. Android link handling outside the menu remains unchanged.",
+    default = false
+) {
+    category("Browser menu")
+    compatibleWith(titaniumCompatibility)
+    dependsOn(titaniumMenuVisibility)
+    execute { selectedMenuIds.addAll(listOf(0x7f0108f4, 0x7f010910)) }
+}
+
+@Suppress("unused")
+val titaniumMenuHideTrackPrice = patch(
+    name = "Titanium: Hide Price tracking (menu)",
+    description = "Hides Track price and Stop tracking price actions. Existing price tracking is not cancelled.",
+    default = false
+) {
+    category("Browser menu")
+    compatibleWith(titaniumCompatibility)
+    dependsOn(titaniumMenuVisibility)
+    execute { selectedMenuIds.addAll(listOf(0x7f0104b1, 0x7f010426)) }
+}
+
+@Suppress("unused")
+val titaniumMenuHideGemini = patch(
+    name = "Titanium: Hide Ask Gemini (menu)",
+    description = "Hides Ask Gemini from the menu. Does not disable the underlying service or its other entry points.",
+    default = false
+) {
+    category("Browser menu")
+    compatibleWith(titaniumCompatibility)
+    dependsOn(titaniumMenuVisibility)
+    execute { selectedMenuIds.addAll(listOf(0x7f0105f2)) }
+}
+
+@Suppress("unused")
+val titaniumMenuHideTtc = patch(
+    name = "Titanium: Hide TTC (menu)",
+    description = "Hides the TTC action exposed by Titanium. Does not alter the TTC feature state.",
+    default = false
+) {
+    category("Browser menu")
+    compatibleWith(titaniumCompatibility)
+    dependsOn(titaniumMenuVisibility)
+    execute { selectedMenuIds.addAll(listOf(0x7f010dfb)) }
+}
+
+@Suppress("unused")
+val titaniumMenuHideWindowManagement = patch(
+    name = "Titanium: Hide Move / manage windows (menu)",
+    description = "Hides Move to other window and Manage windows. Existing browser windows remain open.",
+    default = false
+) {
+    category("Browser menu")
+    compatibleWith(titaniumCompatibility)
+    dependsOn(titaniumMenuVisibility)
+    execute { selectedMenuIds.addAll(listOf(0x7f010801, 0x7f010765)) }
+}
+
+@Suppress("unused")
+val titaniumMenuHideSelectTabs = patch(
+    name = "Titanium: Hide Select tabs (menu)",
+    description = "Hides the Select tabs command in the tab overview overflow menu. Does not remove existing tabs.",
+    default = false
+) {
+    category("Browser menu")
+    compatibleWith(titaniumCompatibility)
+    dependsOn(titaniumMenuVisibility)
+    execute { selectedMenuIds.addAll(listOf(0x7f0107c3)) }
+}
+
+@Suppress("unused")
+val titaniumMenuHideCloseTabs = patch(
+    name = "Titanium: Hide Close all tabs / Incognito tabs (menu)",
+    description = "Hides Close all tabs and Close all Incognito tabs. Individual tab closing remains available.",
+    default = false
+) {
+    category("Browser menu")
+    compatibleWith(titaniumCompatibility)
+    dependsOn(titaniumMenuVisibility)
+    execute { selectedMenuIds.addAll(listOf(0x7f0102cc, 0x7f0102d2)) }
+}
+
+@Suppress("unused")
+val titaniumMenuHideSetDefault = patch(
+    name = "Titanium: Hide Make Titanium default (menu)",
+    description = "Hides the browser-menu invitation to make Titanium the default. The separate Hide default browser setting patch controls Settings.",
+    default = false
+) {
+    category("Browser menu")
+    compatibleWith(titaniumCompatibility)
+    dependsOn(titaniumMenuVisibility)
+    execute { selectedMenuIds.addAll(listOf(0x7f0103d4)) }
+}
+
+@Suppress("unused")
+val titaniumMenuHideQuickActions = patch(
+    name = "Titanium: Hide entire top quick-action row (menu)",
+    description = "Hides the complete quick-action row (navigation, bookmark, download, reload and related actions). The regular toolbar is unaffected.",
+    default = false
+) {
+    category("Browser menu")
+    compatibleWith(titaniumCompatibility)
+    dependsOn(titaniumMenuVisibility)
+    execute { selectedMenuIds.addAll(listOf(0x7f010687)) }
+}
+
+/** Keep the three original, separately validated append-site removals. */
+private fun removeTitaniumLegacyMenuRows(menu: MutableMethod, hideBrowsingData: Boolean,
+    hidePasswords: Boolean, hideTranslate: Boolean) {
+    val body = checkNotNull(menu.implementation)
+    check(body.registerCount == 35)
+    val insns = body.instructions
+    val remove = mutableListOf<Int>()
+    val producers = buildList {
+        if (hideBrowsingData) add(MenuProducer(MENU_OWNER, "U", emptyList(), 4))
+        if (hideTranslate) add(MenuProducer("La90;", "o", listOf("Z"), 2))
+    }
+    for ((owner, name, args, expected) in producers) {
+        val producer = Fingerprint(definingClass = owner, name = name,
+            returnType = MENU_ITEM, parameters = args).method
+        val id = if (name == "U") 0x7f010a5f else 0x7f010df9
+        check(checkNotNull(producer.implementation).instructions.any {
+            (it as? NarrowLiteralInstruction)?.narrowLiteral == id
+        })
+        val calls = menu.polishCalls(owner, name, MENU_ITEM, args)
+        check(calls.size == expected) { "Menu producer changed: $owner/$name" }
+        calls.forEach { i ->
+            check(i + 2 < insns.size && insns[i + 1].opcode == Opcode.MOVE_RESULT_OBJECT)
+            val add = insns[i + 2] as? FiveRegisterInstruction
+            val r = (add as? ReferenceInstruction)?.reference as? MethodReference
+            check(add?.opcode == Opcode.INVOKE_VIRTUAL && add.registerCount == 2 &&
+                add.registerD == (insns[i + 1] as OneRegisterInstruction).registerA &&
+                r?.definingClass == MENU_LIST && r.name == "E" &&
+                r.returnType == "V" && r.parameterTypes.map { it.toString() } == listOf("Ljava/lang/Object;"))
+            remove.add(i + 2)
+        }
+    }
+    if (hidePasswords) {
+        val parent = insns.indices.single { (insns[it] as? NarrowLiteralInstruction)?.narrowLiteral == 0x7f010986 }
+        val parentAdd = parent + 6
+        val add = insns[parentAdd] as? FiveRegisterInstruction
+        val ref = (add as? ReferenceInstruction)?.reference as? MethodReference
+        val factory = (insns[parent + 3] as? ReferenceInstruction)?.reference as? MethodReference
+        val ctor = (insns[parent + 5] as? ReferenceInstruction)?.reference as? MethodReference
+        check(factory?.definingClass == "Lm80;" && factory.name == "i" &&
+            insns[parent + 4].opcode == Opcode.MOVE_RESULT_OBJECT &&
+            ctor?.definingClass == MENU_ITEM && ctor.name == "<init>" &&
+            add?.opcode == Opcode.INVOKE_VIRTUAL && add.registerCount == 2 &&
+            ref?.definingClass == MENU_LIST && ref.name == "E" && ref.returnType == "V")
+        remove.add(parentAdd)
+    }
+
+    check(remove.distinct().size == producers.sumOf { it.expected } + (if (hidePasswords) 1 else 0))
+    remove.forEach { body.replaceInstruction(it, BuilderInstruction10x(Opcode.NOP)) }
+}
+
 private data class MenuProducer(val owner: String, val name: String, val args: List<String>, val expected: Int)
 
 /**

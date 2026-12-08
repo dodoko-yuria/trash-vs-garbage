@@ -94,3 +94,7 @@ The experimental Integrated extension, Test manifest repack and Test native extr
 ### Titanium Russian UI
 
 The existing opt-in Russian settings translations patch now adds 436 missing Android strings and 284 Chromium Russian DataPack entries from the audited .107 APK. Only Russian locale resources are changed; third-party extensions, untranslated enterprise policy descriptions and remaining internal text are outside this pass. No patch-manager localization or DEX text interception. Device validation pending.
+
+### Titanium granular patch selection
+
+The former `Titanium: Clean browser menu` and `Titanium: Customize settings` aggregate patches are replaced by individual menu and main-settings visibility patches. Reselect patches in Morphe Manager; previous selections and options are not automatically migrated. Related submenu options remain inside the corresponding parent-menu patch (Extensions, History, Passwords and autofill, Save and share, More tools). Turn off the parent hide option to keep the submenu and select individual child commands. The separate default-browser and tab-group patches remain. All newly exposed patches are opt-in. The shared visibility dependency aggregates selected IDs/keys and applies each filter once; hiding does not disable features or change saved preferences. Nested Settings controls are not targeted. If filtering would leave a menu empty, the existing filter keeps its original entries.
