@@ -63,7 +63,7 @@ private fun polishHelper(owner: String, name: String, args: List<String>, regist
 @Suppress("unused")
 val titaniumCleanBrowserMenu = patch(
     name = "Titanium: Clean browser menu",
-    description = "Independently hides Delete browsing data, Passwords and autofill and Translate. Optionally replaces the Incognito tab icon.",
+    description = "Individually hides browser menu items and audited static submenu entries. Optionally replaces the Incognito icon. New options are off by default.",
     default = false
 ) {
     category("Browser menu")
@@ -76,6 +76,90 @@ val titaniumCleanBrowserMenu = patch(
         title = "Hide Translate", description = "Remove the Translate menu action without changing translation preferences.", required = true)
     val incognitoIcon by booleanOption(key = "incognitoIcon", default = true,
         title = "Use incognito icon", description = "Use the original hat-and-glasses icon instead of the generic new-tab icon.", required = true)
+    val hideNewTab by booleanOption(key = "hideNewTab", default = false,
+        title = "Hide New tab", description = "Hide only the menu entry when it is present.", required = true)
+    val hideIncognitoTab by booleanOption(key = "hideIncognitoTab", default = false,
+        title = "Hide New Incognito tab", description = "Hide only the menu entry when it is present.", required = true)
+    val hideNewWindow by booleanOption(key = "hideNewWindow", default = false,
+        title = "Hide New window / Incognito window", description = "Hide only the menu entry when it is present.", required = true)
+    val hideHistory by booleanOption(key = "hideHistory", default = false,
+        title = "Hide History", description = "Hide only the menu entry when it is present.", required = true)
+    val hideRecentTabs by booleanOption(key = "hideRecentTabs", default = false,
+        title = "Hide Recent tabs", description = "Hide only the menu entry when it is present.", required = true)
+    val hideDownloads by booleanOption(key = "hideDownloads", default = false,
+        title = "Hide Downloads", description = "Hide only the menu entry when it is present.", required = true)
+    val hideBookmarks by booleanOption(key = "hideBookmarks", default = false,
+        title = "Hide Bookmarks and lists", description = "Hide only the menu entry when it is present.", required = true)
+    val hideExtensions by booleanOption(key = "hideExtensions", default = false,
+        title = "Hide Extensions", description = "Hide only the menu entry when it is present.", required = true)
+    val hideSaveShare by booleanOption(key = "hideSaveShare", default = false,
+        title = "Hide Save and share", description = "Hide only the menu entry when it is present.", required = true)
+    val hideFind by booleanOption(key = "hideFind", default = false,
+        title = "Hide Find in page", description = "Hide only the menu entry when it is present.", required = true)
+    val hideMoreTools by booleanOption(key = "hideMoreTools", default = false,
+        title = "Hide More tools", description = "Hide only the menu entry when it is present.", required = true)
+    val hideDesktopSite by booleanOption(key = "hideDesktopSite", default = false,
+        title = "Hide Desktop site", description = "Hide only the menu entry when it is present.", required = true)
+    val hideDarkTheme by booleanOption(key = "hideDarkTheme", default = false,
+        title = "Hide Dark theme", description = "Hide only the menu entry when it is present.", required = true)
+    val hideSettings by booleanOption(key = "hideSettings", default = false,
+        title = "Hide Settings", description = "Removes access from the browser menu. To restore it, repatch without this option.", required = true)
+    val hideHome by booleanOption(key = "hideHome", default = false,
+        title = "Hide Homepage", description = "Hide only the menu entry when it is present.", required = true)
+    val hideSiteControls by booleanOption(key = "hideSiteControls", default = false,
+        title = "Hide Site controls / Page info", description = "Hide only the menu entry when it is present.", required = true)
+    val hideZoom by booleanOption(key = "hideZoom", default = false,
+        title = "Hide Zoom", description = "Hide only the menu entry when it is present.", required = true)
+    val hideInstall by booleanOption(key = "hideInstall", default = false,
+        title = "Hide Install and create shortcut", description = "Hide only the menu entry when it is present.", required = true)
+    val hideLens by booleanOption(key = "hideLens", default = false,
+        title = "Hide Google Lens", description = "Hide only the menu entry when it is present.", required = true)
+    val hideImageDescriptions by booleanOption(key = "hideImageDescriptions", default = false,
+        title = "Hide Image descriptions", description = "Hide only the menu entry when it is present.", required = true)
+    val hideListen by booleanOption(key = "hideListen", default = false,
+        title = "Hide Listen to page / feed", description = "Hide only the menu entry when it is present.", required = true)
+    val hideOpenInApp by booleanOption(key = "hideOpenInApp", default = false,
+        title = "Hide Open in app", description = "Hide only the menu entry when it is present.", required = true)
+    val hidePrint by booleanOption(key = "hidePrint", default = false,
+        title = "Hide Print", description = "Hide only the menu entry when it is present.", required = true)
+    val hideTrackPrice by booleanOption(key = "hideTrackPrice", default = false,
+        title = "Hide Price tracking", description = "Hide only the menu entry when it is present.", required = true)
+    val hideGemini by booleanOption(key = "hideGemini", default = false,
+        title = "Hide Ask Gemini", description = "Hide only the menu entry when it is present.", required = true)
+    val hideTtc by booleanOption(key = "hideTtc", default = false,
+        title = "Hide TTC", description = "Hide only the menu entry when it is present.", required = true)
+    val hideWindowManagement by booleanOption(key = "hideWindowManagement", default = false,
+        title = "Hide Move / manage windows", description = "Hide only the menu entry when it is present.", required = true)
+    val hideSelectTabs by booleanOption(key = "hideSelectTabs", default = false,
+        title = "Hide Select tabs", description = "Hide only the menu entry when it is present.", required = true)
+    val hideCloseTabs by booleanOption(key = "hideCloseTabs", default = false,
+        title = "Hide Close all tabs / Incognito tabs", description = "Hide only the menu entry when it is present.", required = true)
+    val hideGroupMenu by booleanOption(key = "hideGroupMenu", default = false,
+        title = "Hide Tab groups / New tab group", description = "Hide only the menu entry when it is present.", required = true)
+    val hideSetDefault by booleanOption(key = "hideSetDefault", default = false,
+        title = "Hide Make Titanium default", description = "Hide only the menu entry when it is present.", required = true)
+    val hideQuickActions by booleanOption(key = "hideQuickActions", default = false,
+        title = "Hide entire top quick-action row", description = "Hide only the menu entry when it is present.", required = true)
+    val hideManageExtensions by booleanOption(key = "hideManageExtensions", default = false,
+        title = "Hide Manage extensions (submenu)", description = "Hide only the menu entry when it is present.", required = true)
+    val hideExtensionStore by booleanOption(key = "hideExtensionStore", default = false,
+        title = "Hide Chrome Web Store (submenu)", description = "Hide only the menu entry when it is present.", required = true)
+    val hideOpenExtensionMenu by booleanOption(key = "hideOpenExtensionMenu", default = false,
+        title = "Hide Open extensions menu (submenu)", description = "Hide only the menu entry when it is present.", required = true)
+    val hideGooglePasswords by booleanOption(key = "hideGooglePasswords", default = false,
+        title = "Hide Google Password Manager (submenu)", description = "Hide only the menu entry when it is present.", required = true)
+    val hidePaymentMethods by booleanOption(key = "hidePaymentMethods", default = false,
+        title = "Hide Payment methods (submenu)", description = "Hide only the menu entry when it is present.", required = true)
+    val hideAddresses by booleanOption(key = "hideAddresses", default = false,
+        title = "Hide Addresses (submenu)", description = "Hide only the menu entry when it is present.", required = true)
+    val hideCopyLink by booleanOption(key = "hideCopyLink", default = false,
+        title = "Hide Copy link (submenu)", description = "Hide only the menu entry when it is present.", required = true)
+    val hideSendDevice by booleanOption(key = "hideSendDevice", default = false,
+        title = "Hide Send to your device (submenu)", description = "Hide only the menu entry when it is present.", required = true)
+    val hideQr by booleanOption(key = "hideQr", default = false,
+        title = "Hide Create QR code (submenu)", description = "Hide only the menu entry when it is present.", required = true)
+    val hidePaintPreview by booleanOption(key = "hidePaintPreview", default = false,
+        title = "Hide Paint preview (submenu)", description = "Hide only the menu entry when it is present.", required = true)
     execute {
         val menu = Fingerprint(definingClass = MENU_OWNER, name = "g",
             returnType = "Lcy8;", parameters = emptyList()).method
@@ -139,10 +223,216 @@ val titaniumCleanBrowserMenu = patch(
             check(reg == 4 && ib.instructions[icon].opcode == Opcode.CONST)
             ib.replaceInstruction(icon, BuilderInstruction31i(Opcode.CONST, reg, 0x7f09037a))
         }
-
+        val additionalIds = buildSet {
+            if (hideNewTab == true) addAll(listOf(0x7f010897))
+            if (hideIncognitoTab == true) addAll(listOf(0x7f01088a))
+            if (hideNewWindow == true) addAll(listOf(0x7f01089a, 0x7f01088b))
+            if (hideHistory == true) addAll(listOf(0x7f010655))
+            if (hideRecentTabs == true) addAll(listOf(0x7f010a92))
+            if (hideDownloads == true) addAll(listOf(0x7f010454))
+            if (hideBookmarks == true) addAll(listOf(0x7f0101f4))
+            if (hideExtensions == true) addAll(listOf(0x7f010528, 0x7f010511))
+            if (hideSaveShare == true) addAll(listOf(0x7f010b04, 0x7f010bc0))
+            if (hideFind == true) addAll(listOf(0x7f01055c))
+            if (hideMoreTools == true) addAll(listOf(0x7f0107f9))
+            if (hideDesktopSite == true) addAll(listOf(0x7f010ab2, 0x7f010ab3))
+            if (hideDarkTheme == true) addAll(listOf(0x7f01014a, 0x7f01014b))
+            if (hideSettings == true) addAll(listOf(0x7f0109f4))
+            if (hideHome == true) addAll(listOf(0x7f010668))
+            if (hideSiteControls == true) addAll(listOf(0x7f0106ca))
+            if (hideZoom == true) addAll(listOf(0x7f01095d))
+            if (hideInstall == true) addAll(listOf(0x7f010e11))
+            if (hideLens == true) addAll(listOf(0x7f010712))
+            if (hideImageDescriptions == true) addAll(listOf(0x7f0105e4))
+            if (hideListen == true) addAll(listOf(0x7f010a7a, 0x7f010728))
+            if (hideOpenInApp == true) addAll(listOf(0x7f0108f4, 0x7f010910))
+            if (hidePrint == true) addAll(listOf(0x7f010a1d))
+            if (hideTrackPrice == true) addAll(listOf(0x7f0104b1, 0x7f010426))
+            if (hideGemini == true) addAll(listOf(0x7f0105f2))
+            if (hideTtc == true) addAll(listOf(0x7f010dfb))
+            if (hideWindowManagement == true) addAll(listOf(0x7f010801, 0x7f010765))
+            if (hideSelectTabs == true) addAll(listOf(0x7f0107c3))
+            if (hideCloseTabs == true) addAll(listOf(0x7f0102cc, 0x7f0102d2))
+            if (hideGroupMenu == true) addAll(listOf(0x7f010cd2, 0x7f01088e))
+            if (hideSetDefault == true) addAll(listOf(0x7f0103d4))
+            if (hideQuickActions == true) addAll(listOf(0x7f010687))
+            if (hideManageExtensions == true) addAll(listOf(0x7f01076a))
+            if (hideExtensionStore == true) addAll(listOf(0x7f01052f))
+            if (hideOpenExtensionMenu == true) addAll(listOf(0x7f010511))
+            if (hideGooglePasswords == true) addAll(listOf(0x7f01060d))
+            if (hidePaymentMethods == true) addAll(listOf(0x7f010994))
+            if (hideAddresses == true) addAll(listOf(0x7f0100d5))
+            if (hideCopyLink == true) addAll(listOf(0x7f01037d))
+            if (hideSendDevice == true) addAll(listOf(0x7f010ba4))
+            if (hideQr == true) addAll(listOf(0x7f010a52))
+            if (hidePaintPreview == true) addAll(listOf(0x7f010969))
+        }
+        if (additionalIds.isNotEmpty()) filterTitaniumMenuRows(menu, additionalIds)
     }
 }
 private data class MenuProducer(val owner: String, val name: String, val args: List<String>, val expected: Int)
+
+/**
+ * Filter the completed, newly constructed list, not the shared append API.
+ * This is independent of the existing group and separator patches. The
+ * original item models and callbacks of retained entries stay intact.
+ * The original list is retained if filtering would leave an empty popup.
+ */
+private fun filterTitaniumMenuRows(menu: MutableMethod, ids: Set<Int>) {
+    val model = "Lorg/chromium/ui/modelutil/PropertyModel;"
+    val list = "Ljava/util/ArrayList;"
+    val listOwner = "Lfn8;"
+    val modelList = "Lcy8;"
+    val supplier = "Lz80;"
+    val itemKey = "Li80;"
+    check(mutableClassDefBy(MENU_ITEM).fields.any {
+        it.name == "b" && it.type == model && (it.accessFlags and 1) != 0
+    })
+    check(mutableClassDefBy(listOwner).fields.any {
+        it.name == "s" && it.type == list && (it.accessFlags and 1) != 0
+    })
+    check(mutableClassDefBy(itemKey).fields.any {
+        it.name == "a" && it.type == "Lygc;" && (it.accessFlags and 9) == 9
+    })
+    val keyInit = Fingerprint(definingClass = itemKey, name = "<clinit>",
+        returnType = "V", parameters = emptyList(), strings = listOf("MENU_ITEM_ID")).method
+    check(checkNotNull(keyInit.implementation).instructions.isNotEmpty())
+    val getId = Fingerprint(definingClass = model, name = "e",
+        returnType = "I", parameters = listOf("Lugc;")).method
+    val keys = Fingerprint(definingClass = model, name = "j",
+        returnType = list, parameters = emptyList()).method
+    check(listOf(getId, keys).all { (it.accessFlags and 1) != 0 })
+    val owner = mutableClassDefBy(MENU_OWNER)
+    val filterName = "tvgFilterMenuEntries"
+    val mainName = "tvgFilterMainMenu"
+    check(owner.methods.none { it.name == filterName || it.name == mainName })
+    val filter = MutableMethod(ImmutableMethod(MENU_OWNER, filterName,
+        listOf(ImmutableMethodParameter(list, emptySet(), null)), "V",
+        0x0009, emptySet(), emptySet(), ImmutableMethodImplementation(10,
+            listOf(ImmutableInstruction10x(Opcode.RETURN_VOID)), emptyList(), emptyList())))
+    val tests = ids.sorted().joinToString("\n") { id ->
+        "const v6, 0x" + id.toString(16) + "\nif-eq v5, v6, :removed"
+    }
+    filter.addInstructionsWithLabels(0, """
+        if-eqz p0, :done
+        new-instance v0, $list
+        invoke-direct {v0}, $list-><init>()V
+        invoke-virtual {p0}, $list->iterator()Ljava/util/Iterator;
+        move-result-object v1
+        const/4 v2, 0x0
+        :loop
+        invoke-interface {v1}, Ljava/util/Iterator;->hasNext()Z
+        move-result v3
+        if-eqz v3, :finish
+        invoke-interface {v1}, Ljava/util/Iterator;->next()Ljava/lang/Object;
+        move-result-object v3
+        instance-of v4, v3, $MENU_ITEM
+        if-eqz v4, :keep
+        check-cast v3, $MENU_ITEM
+        iget-object v4, v3, $MENU_ITEM->b:$model
+        if-eqz v4, :keep
+        invoke-virtual {v4}, $model->j()$list
+        move-result-object v5
+        sget-object v6, $itemKey->a:Lygc;
+        invoke-virtual {v5, v6}, $list->contains(Ljava/lang/Object;)Z
+        move-result v5
+        if-eqz v5, :keep
+        invoke-virtual {v4, v6}, $model->e(Lugc;)I
+        move-result v5
+        $tests
+        :keep
+        invoke-virtual {v0, v3}, $list->add(Ljava/lang/Object;)Z
+        goto :loop
+        :removed
+        const/4 v2, 0x1
+        goto :loop
+        :finish
+        if-eqz v2, :done
+
+        # Type 7 is the audited separator row (Lm80.o/p). Collapse
+        # empty groups only after an actual item has been filtered.
+        invoke-virtual {v0}, $list->size()I
+        move-result v1
+        const/4 v3, 0x0
+        const/4 v4, 0x1
+        :trim
+        if-ge v3, v1, :tail
+        invoke-virtual {v0, v3}, $list->get(I)Ljava/lang/Object;
+        move-result-object v5
+        instance-of v6, v5, $MENU_ITEM
+        if-eqz v6, :regular
+        check-cast v5, $MENU_ITEM
+        iget v5, v5, $MENU_ITEM->a:I
+        const/4 v6, 0x7
+        if-ne v5, v6, :regular
+        if-eqz v4, :separator
+        invoke-virtual {v0, v3}, $list->remove(I)Ljava/lang/Object;
+        add-int/lit8 v1, v1, -0x1
+        goto :trim
+        :separator
+        const/4 v4, 0x1
+        goto :advance
+        :regular
+        const/4 v4, 0x0
+        :advance
+        add-int/lit8 v3, v3, 0x1
+        goto :trim
+        :tail
+        if-lez v1, :done
+        if-eqz v4, :apply
+        add-int/lit8 v1, v1, -0x1
+        invoke-virtual {v0, v1}, $list->remove(I)Ljava/lang/Object;
+        if-lez v1, :done
+        :apply
+        invoke-virtual {p0}, $list->clear()V
+        invoke-virtual {p0, v0}, $list->addAll(Ljava/util/Collection;)Z
+        :done
+        return-void
+    """.trimIndent())
+    check(owner.methods.add(filter))
+    val main = polishHelper(MENU_OWNER, mainName, listOf(modelList), 2)
+    main.addInstructionsWithLabels(0, """
+        instance-of v0, p0, $listOwner
+        if-eqz v0, :done
+        check-cast p0, $listOwner
+        iget-object v0, p0, $listOwner->s:$list
+        invoke-static {v0}, $MENU_OWNER->$filterName($list)V
+        :done
+        return-void
+    """.trimIndent())
+    check(owner.methods.add(main))
+    val body = checkNotNull(menu.implementation)
+    val returns = body.instructions.indices.filter { body.instructions[it].opcode == Opcode.RETURN_OBJECT }
+    check(returns.size == 3 && returns.all {
+        (body.instructions[it] as OneRegisterInstruction).registerA == 4
+    }) { "Titanium menu model return paths changed" }
+    returns.asReversed().forEach { index ->
+        // Replace rather than prepend, so existing branch targets cannot
+        // bypass the filter. The original object remains in v4.
+        body.replaceInstruction(index, BuilderInstruction35c(Opcode.INVOKE_STATIC,
+            1, 4, 0, 0, 0, 0, ImmutableMethodReference(MENU_OWNER, mainName, listOf(modelList), "V")))
+        menu.addInstructions(index + 1, "return-object v4")
+    }
+
+    // Lz80 is the stock static-list supplier used by Extensions, Passwords
+    // and Save/share. Filter those lists at handoff; do not touch dynamic
+    // history/bookmark suppliers or general RecyclerView models.
+    val staticList = Fingerprint(definingClass = supplier, name = "get",
+        returnType = "Ljava/lang/Object;", parameters = emptyList()).method
+    val sb = checkNotNull(staticList.implementation)
+    check(sb.registerCount == 1 && sb.instructions.size == 2 &&
+        sb.instructions[0].opcode == Opcode.IGET_OBJECT &&
+        (sb.instructions[0] as? ReferenceInstruction)?.reference.let {
+            val f = it as? com.android.tools.smali.dexlib2.iface.reference.FieldReference
+            f?.definingClass == supplier && f.name == "r" && f.type == list
+        } && sb.instructions[1].opcode == Opcode.RETURN_OBJECT &&
+        (sb.instructions[1] as OneRegisterInstruction).registerA == 0) {
+        "Titanium static submenu supplier changed"
+    }
+    sb.replaceInstruction(1, BuilderInstruction35c(Opcode.INVOKE_STATIC,
+        1, 0, 0, 0, 0, 0, ImmutableMethodReference(MENU_OWNER, filterName, listOf(list), "V")))
+    staticList.addInstructions(2, "return-object v0")
+}
 
 /** The inflated root is a FrameLayout (res/_q1.xml); the actual visible
  * surface is its child app_menu_content_container (0x7f01011c). Apply the
