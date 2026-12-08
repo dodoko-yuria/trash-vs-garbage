@@ -29,7 +29,7 @@ private const val ADAPTER = "Lj7c;"
 @Suppress("unused")
 val titaniumDisableTranslate = patch(
     name = "Titanium: Disable Translate",
-    description = "Functionally disables Chromium page translation by setting its profile preference and blocking the tab translation gate. Hides translation controls but keeps language selection. Managed preferences remain under policy control. For UI-only hiding of the menu action use Clean browser menu; Hide Languages (settings) hides the entire Languages entry without disabling translation.",
+    description = "Functionally disables Chromium page translation by setting its profile preference and blocking the tab translation gate. Hides translation controls but keeps language selection. Managed preferences remain under policy control. For UI-only hiding of the menu action use Hide Translate (menu); Hide Languages (settings) hides the entire Languages entry without disabling translation.",
     default = false
 ) {
     category("Privacy and debloat")
