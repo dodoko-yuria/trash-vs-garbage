@@ -186,7 +186,17 @@ val titaniumStandardNtpOmnibox = patch(
                     (r?.definingClass == "Le7f;" && r.name == "<init>" &&
                         r.parameterTypes.map { p -> p.toString() } == listOf("Landroid/graphics/Bitmap;"))
             })
-            logo.addInstructions(0, "const/4 v0, 0x0\nreturn v0")
+            logo.addInstructionsWithLabels(0, """
+                iget-object v0, p0, Lb7f;->w:Lfr8;
+                if-eqz v0, :original
+                invoke-interface {v0}, Lfr8;->k()Lorg/chromium/url/GURL;
+                move-result-object v0
+                invoke-static {v0}, Lbpa;->a(Lorg/chromium/url/GURL;)Z
+                move-result v0
+                if-eqz v0, :original
+                const/4 v0, 0x0
+                return v0
+            """.trimIndent(), ExternalLabel("original", 0))
 
             // Status mediator n() publishes f7f.f, the visibility of the
             // entire StatusView (n7f.d maps false to GONE, not INVISIBLE).
