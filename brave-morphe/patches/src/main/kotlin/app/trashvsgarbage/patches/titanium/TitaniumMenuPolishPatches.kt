@@ -55,12 +55,12 @@ private fun MutableMethod.hasMenuLiteral(id: Int) =
     }
 
 /** The stock width calculation uses measured row width, 200dp minimum,
- * 800dp maximum and available window width. Change only the upper bound
- * in the actual app menu. Preserve adaptive placement and scrolling. */
+ * 800dp maximum and available window width. Cap the width and align the
+ * actual popup to the physical right edge, keeping stock vertical placement. */
 @Suppress("unused")
 val titaniumCompactAppMenu = patch(
     name = "Titanium: Compact browser menu",
-    description = "Caps the browser overflow menu content width at 280dp. Preserves its original screen bounds, row heights, actions and scrolling.",
+    description = "Caps the browser overflow menu content width at 280dp and aligns it flush with the right edge of the available window. Preserves vertical placement, row heights, actions and scrolling.",
     default = false
 ) {
     compatibleWith(titaniumCompatibility)
@@ -107,7 +107,79 @@ val titaniumCompactAppMenu = patch(
         """.trimIndent())
         check(clazz.methods.add(helper))
         target.replaceMenuCall(sites.single(), ImmutableMethodReference(APP_MENU, name, args, "I"))
+        alignTitaniumMenuRight(target)
     }
+}
+
+/** The audited .107 app menu calls showAtLocation(root, NO_GRAVITY, x, y).
+ * Use absolute RIGHT|TOP (not END, which mirrors in RTL) and x=0. Android
+ * still applies its available window bounds and display-cutout clipping.
+ * Remove the decorative right padding of the inflated menu root, after
+ * the optional custom-corners patch and the stock width calculation.
+ */
+private fun alignTitaniumMenuRight(target: MutableMethod) {
+    val popup = "Landroid/widget/PopupWindow;"
+    val args = listOf(popup, VIEW, "I", "I", "I")
+    val body = checkNotNull(target.implementation)
+    val sites = target.menuCalls(popup, "showAtLocation", "V", listOf(VIEW, "I", "I", "I"))
+    check(sites.size == 1 && target.hasMenuLiteral(0x7f01011c)) {
+        "Titanium app menu placement fingerprint changed"
+    }
+    val index = sites.single()
+    val call = body.instructions[index] as FiveRegisterInstruction
+    check(call.registerCount == 5 && index >= 3 &&
+        body.instructions[index - 3].opcode == Opcode.CONST_4 &&
+        (body.instructions[index - 3] as? NarrowLiteralInstruction)?.narrowLiteral == 0 &&
+        (body.instructions[index - 3] as? OneRegisterInstruction)?.registerA == call.registerE &&
+        body.instructions[index - 2].opcode == Opcode.AGET &&
+        body.instructions[index - 1].opcode == Opcode.AGET) {
+        "Titanium app menu gravity or position arguments changed"
+    }
+    val clazz = mutableClassDefBy(APP_MENU)
+    val name = "tvgShowMenuAtRightEdge"
+    check(clazz.methods.none { it.name == name })
+    val helper = MutableMethod(ImmutableMethod(APP_MENU, name,
+        args.map { ImmutableMethodParameter(it, emptySet(), null) }, "V",
+        0x000a, emptySet(), emptySet(), ImmutableMethodImplementation(10,
+            listOf(ImmutableInstruction10x(Opcode.RETURN_VOID)), emptyList(), emptyList())))
+    helper.addInstructionsWithLabels(0, """
+        invoke-virtual {p0}, $popup->getContentView()$VIEW
+        move-result-object v0
+        instance-of v1, v0, Landroid/widget/FrameLayout;
+        if-eqz v1, :stock
+        const v1, 0x7f01011c
+        invoke-virtual {v0, v1}, $VIEW->findViewById(I)$VIEW
+        move-result-object v1
+        instance-of v1, v1, Landroid/widget/LinearLayout;
+        if-eqz v1, :stock
+
+        invoke-virtual {v0}, $VIEW->getPaddingRight()I
+        move-result v4
+        if-lez v4, :align
+        # Preserve the measured content width: the stock popup width
+        # includes outer drawable padding on both sides.
+        invoke-virtual {p0}, $popup->getWidth()I
+        move-result v1
+        if-le v1, v4, :align
+        sub-int/2addr v1, v4
+        invoke-virtual {p0, v1}, $popup->setWidth(I)V
+        invoke-virtual {v0}, $VIEW->getPaddingLeft()I
+        move-result v1
+        invoke-virtual {v0}, $VIEW->getPaddingTop()I
+        move-result v2
+        invoke-virtual {v0}, $VIEW->getPaddingBottom()I
+        move-result v3
+        const/4 v4, 0x0
+        invoke-virtual {v0, v1, v2, v4, v3}, $VIEW->setPadding(IIII)V
+        :align
+        const/16 p2, 0x35
+        const/4 p3, 0x0
+        :stock
+        invoke-virtual {p0, p1, p2, p3, p4}, $popup->showAtLocation(${VIEW}III)V
+        return-void
+    """.trimIndent())
+    check(clazz.methods.add(helper))
+    target.replaceMenuCall(index, ImmutableMethodReference(APP_MENU, name, args, "V"))
 }
 
 /** No shared color resource edits: remove only the menu separator producer
