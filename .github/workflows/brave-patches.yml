@@ -84,11 +84,6 @@ jobs:
           }
           Path("dist/patches-bundle.json").write_text(json.dumps(meta, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
           PY
-      - uses: actions/upload-artifact@v4
-        with:
-          name: trash-vs-garbage-patches
-          path: dist/
-          if-no-files-found: error
 
       - name: Smoke test Obtainium 1.7.5
         shell: bash
@@ -108,13 +103,6 @@ jobs:
           grep -F 'Fix white navigation bar' smoke/patch.log
           unzip -tq smoke/patched.apk
 
-      - name: Upload Obtainium smoke test log
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: obtainium-patch-test-log
-          path: smoke/patch.log
-          if-no-files-found: ignore
 
       - name: Publish latest GitHub Release
         shell: bash
