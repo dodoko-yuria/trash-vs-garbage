@@ -298,11 +298,11 @@ val titaniumHideTabGroups = patch(
     category("Tabs")
     compatibleWith(titaniumCompatibility)
     val hidePaneSwitcher by booleanOption(key = "hidePaneSwitcher", default = true,
-        title = "Hide pane switcher", description = "Hide the central tabs/groups selector, including its incognito switching shortcut.", required = true)
+        title = "Hide pane switcher", description = "Remove the central selector in the tab overview and its reserved container space. The regular tab-overview button remains; the selector’s private-tab switching shortcut is also removed.", required = true)
     val hideGroupActions by booleanOption(key = "hideGroupActions", default = true,
-        title = "Hide group actions", description = "Remove audited tab-group actions in browser and context menus.", required = true)
+        title = "Hide group actions", description = "Hide Tab groups and New tab group in the browser menu plus audited tab-group context actions. Existing groups are not deleted; the underlying group service is retained.", required = true)
     val hideTabSettings by booleanOption(key = "hideTabSettings", default = true,
-        title = "Hide tab settings", description = "Hide Tabs and tab groups in Settings.", required = true)
+        title = "Hide Tabs and tab groups entry", description = "Hide the entire parent entry in main Settings. To keep the page accessible and hide its individual controls, turn this off and use Customize settings.", required = true)
     execute {
         if (hidePaneSwitcher != false) {
             val binderOwner = "Lk97;"

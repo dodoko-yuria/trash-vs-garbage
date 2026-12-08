@@ -29,7 +29,7 @@ private const val ADAPTER = "Lj7c;"
 @Suppress("unused")
 val titaniumDisableTranslate = patch(
     name = "Titanium: Disable Translate",
-    description = "Turns off the Chromium translate preference and tab translation gate, hides translation settings, and keeps language selection. Managed preferences remain under policy control.",
+    description = "Functionally disables Chromium page translation by setting its profile preference and blocking the tab translation gate. Hides translation controls but keeps language selection. Managed preferences remain under policy control. For UI-only hiding use Clean browser menu or Customize settings instead.",
     default = false
 ) {
     category("Privacy and debloat")
@@ -225,7 +225,7 @@ internal fun hideTitaniumPreferences(suffix: String, keys: List<String>) {
 @Suppress("unused")
 val titaniumDisablePasswordManager = patch(
     name = "Titanium: Disable built-in password manager",
-    description = "Disables Chromium password saving, selects Android Autofill when permitted, and hides the Autofill and passwords settings entry. Existing passwords are not deleted.",
+    description = "Functionally disables built-in password saving, prefers Android Autofill if permitted and hides the Autofill and passwords entry. Existing passwords are not erased. For UI-only hiding use Customize settings or Clean browser menu instead; those do not change the selected autofill provider.",
     default = true
 ) {
     category("Privacy and debloat")
