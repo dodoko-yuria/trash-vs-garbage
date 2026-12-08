@@ -35,16 +35,19 @@ private const val LINEAR_LAYOUT = "Landroid/widget/LinearLayout;"
 @Suppress("unused")
 val titaniumStandardNtpOmnibox = patch(
     name = "Titanium: Standard address bar on new tab",
-    description = "Uses the regular browser toolbar address bar on the new tab page instead of the large inline search box. Makes the unfocused new-tab fill transparent and hides search-engine logos. Keeps shortcuts, address editing and search.",
+    description = "Uses the regular browser toolbar address bar on the new tab page instead of the large inline search box. Optionally makes the unfocused new-tab fill transparent and hides its search-engine logo. Restores search-engine icons in Settings independently of the address-bar logo option. Keeps shortcuts, address editing and search.",
     default = false
 ) {
     category("New tab and address bar")
     compatibleWith(titaniumCompatibility)
+    extendWith { createTitaniumSearchEngineIconCallbackDex() }
     val transparentBackground by booleanOption(key = "transparentBackground", default = true,
         title = "Transparent address bar", description = "Remove the background of the unfocused address bar on the new tab page.", required = true)
     val hideSearchLogo by booleanOption(key = "hideSearchLogo", default = true,
-        title = "Hide search-engine logo", description = "Hide the logo and reclaim its reserved space on the new tab page. Website security indicators are retained.", required = true)
+        title = "Hide search-engine logo", description = "Hide the logo and reclaim its reserved space on the new tab page. Website security indicators and search-engine icons in Settings are retained.", required = true)
     execute {
+        restoreTitaniumSearchEngineIcons()
+
         val mode = Fingerprint(
             definingClass = NTP_MANAGER, name = "c",
             returnType = "Z", parameters = emptyList()
