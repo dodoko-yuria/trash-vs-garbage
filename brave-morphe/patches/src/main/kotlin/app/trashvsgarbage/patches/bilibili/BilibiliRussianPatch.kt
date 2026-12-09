@@ -4,6 +4,7 @@ import app.morphe.patcher.patch.PatchException
 import app.morphe.patcher.patch.document
 import app.morphe.patcher.patch.listDecodableFiles
 import app.morphe.patcher.patch.patch
+import app.morphe.patcher.patch.packageMetadata
 import app.morphe.patcher.patch.resourceFile
 import org.w3c.dom.Element
 
@@ -724,6 +725,187 @@ private val russianLabels = mapOf(
     "Traditional Chinese" to "Китайский (традиционный)",
     "English" to "Английский",
     "Russian" to "Русский",
+    "获取验证码中..." to "Получение кода подтверждения…",
+    "立即激活" to "Активировать",
+    "应用包" to "Пакет приложения",
+    "不支持选择视频" to "Выбор видео не поддерживается",
+    "请允许哔哩哔哩使用你的相册权限" to "Разрешите Bilibili доступ к фотографиям",
+    "去设置权限" to "Настроить разрешения",
+    "动图" to "GIF-анимация",
+    "分组创建失败" to "Не удалось создать группу",
+    "分组创建成功" to "Группа создана",
+    "暂无分组" to "Нет групп",
+    "错误" to "Ошибка",
+    "获取分组列表失败" to "Не удалось загрузить список групп",
+    "加载失败，请重试" to "Не удалось загрузить. Повторите попытку",
+    "分组名称不能为空" to "Название группы не может быть пустым",
+    "已选中" to "Выбрано",
+    "分组设置失败" to "Не удалось настроить группу",
+    "分组设置成功" to "Настройки группы сохранены",
+    "即将开播" to "Скоро премьера",
+    "开播时间" to "Дата премьеры",
+    "长按识别二维码观看视频" to "Удерживайте QR-код, чтобы открыть видео",
+    "图片保存成功" to "Изображение сохранено",
+    "尚未观看" to "Ещё не просмотрено",
+    "追剧" to "Следить за сериалом",
+    "已追剧" to "Вы следите за сериалом",
+    "已追番" to "Вы следите за аниме",
+    "正序" to "По порядку",
+    "投币失败，请检查网络" to "Не удалось отправить монету. Проверьте подключение",
+    "三连失败，请检查网络" to "Не удалось выполнить тройное действие. Проверьте подключение",
+    "三连成功" to "Тройное действие выполнено",
+    "本剧集已失效，请删除后重新预约" to "Серия недоступна. Удалите её и оформите предварительную загрузку заново",
+    "已预约，等待缓存中" to "Предварительная загрузка запланирована",
+    "编辑推荐" to "Выбор редакции",
+    "资源不存在" to "Материал не найден",
+    "服务器开小差了，请稍后重试" to "Ошибка сервера. Повторите попытку позже",
+    "系统错误，请稍后重试" to "Системная ошибка. Повторите попытку позже",
+    "没有任何想看的番呢 ((+_+))" to "Нет аниме в списке «Хочу посмотреть»",
+    "还没有看完过一部番(:з」∠)" to "Нет просмотренных аниме",
+    "近期没有在看的番哎 >﹏<" to "Нет аниме в процессе просмотра",
+    "没有任何想看的剧呢 ((+_+))" to "Нет сериалов в списке «Хочу посмотреть»",
+    "还没有看完过一部剧(:з」∠)" to "Нет просмотренных сериалов",
+    "近期没有在看的剧哎 >﹏<" to "Нет сериалов в процессе просмотра",
+    "您追过的剧集有系列更新了哦～" to "В сериалах, за которыми вы следите, появились обновления",
+    "移动至看过" to "Переместить в просмотренные",
+    "看过" to "Просмотрено",
+    "系列更新的剧集" to "Обновления сериалов",
+    "在看" to "Смотрю",
+    "换一换" to "Показать другие",
+    "标记成功" to "Отметка сохранена",
+    "标记为想看" to "Отметить «Хочу посмотреть»",
+    "标记为看过" to "Отметить просмотренным",
+    "标记为在看" to "Отметить «Смотрю»",
+    "正在移动..." to "Перемещение…",
+    "移动成功！" to "Перемещено",
+    "取消追番" to "Перестать следить за аниме",
+    "取消追剧" to "Перестать следить за сериалом",
+    "标记为 想看" to "Отметить «Хочу посмотреть»",
+    "标记为 看过" to "Отметить просмотренным",
+    "标记为 在看" to "Отметить «Смотрю»",
+    "标记成功，上线时会通知你哦～" to "Отметка сохранена. Мы уведомим вас о выходе",
+    "图片生成中…" to "Создание изображения…",
+    "订阅失败" to "Не удалось подписаться",
+    "取消订阅失败" to "Не удалось отписаться",
+    "得积分" to "Получить баллы",
+    "全部纪录片" to "Все документальные фильмы",
+    "没有这样的番剧哦~！" to "Аниме не найдено",
+    "追番人数" to "Число подписчиков аниме",
+    "全部电影" to "Все фильмы",
+    "尚未开播" to "Ещё не вышло",
+    "暂无剧集" to "Нет серий",
+    "放送" to "В эфире",
+    "人追番" to "подписчиков аниме",
+    "全部电视剧" to "Все сериалы",
+    "全部综艺" to "Все шоу",
+    "试看结束，更多内容请去播放页哦" to "Предпросмотр завершён. Откройте страницу воспроизведения",
+    "B币用户协议" to "Пользовательское соглашение B-монет",
+    "用户须知" to "Информация для пользователей",
+    "页面加载失败，请重试" to "Не удалось загрузить страницу. Повторите попытку",
+    "预告" to "Трейлер",
+    "你的账号处于封禁状态，无法点赞" to "Аккаунт заблокирован. Нельзя поставить отметку «Нравится»",
+    "点赞失败，请检查网络" to "Не удалось поставить отметку «Нравится». Проверьте подключение",
+    "看正片" to "Смотреть полную версию",
+    "大会员尊享1080p+" to "1080p+ для премиум-подписчиков",
+    "推荐追番" to "Рекомендуемое аниме",
+    "根据版权方要求，root设备不可观看更高清晰度" to "По требованию правообладателя высокое качество недоступно на устройствах с root",
+    "全部内容" to "Весь контент",
+    "分季列表" to "Список сезонов",
+    "连载中" to "Продолжается",
+    "分享失败" to "Не удалось поделиться",
+    "分享成功" to "Ссылка отправлена",
+    "换片" to "Сменить видео",
+    "哔哩哔哩放映室" to "Кинозал Bilibili",
+    "更新时间" to "Время обновления",
+    "功能入口" to "Открыть функцию",
+    "剧集封面" to "Обложка сериала",
+    "哔哩哔哩装饰背景图" to "Декоративный фон Bilibili",
+    "剧集标识" to "Логотип сериала",
+    "追剧小组件设置" to "Настройки виджета сериалов",
+    "切换卡面" to "Сменить оформление карточки",
+    "当前设置暂无匹配内容" to "Нет содержимого, соответствующего настройкам",
+    "打开设置" to "Открыть настройки",
+    "你@的人太多了" to "Вы упомянули слишком много пользователей",
+    "是否确认删除该稿件?" to "Удалить публикацию?",
+    "正在删除..." to "Удаление…",
+    "请输入歌单名称" to "Введите название плейлиста",
+    "请填写歌单名称" to "Укажите название плейлиста",
+    "仅自己可见且无法搜索此歌单" to "Плейлист виден только вам и недоступен в поиске",
+    "所有人可见但无法搜索此歌单" to "Плейлист виден всем, но недоступен в поиске",
+    "所有人可见且搜索到此歌单" to "Плейлист виден всем и доступен в поиске",
+    "编辑歌单" to "Редактировать плейлист",
+    "已经存在该收藏夹" to "Такая папка избранного уже существует",
+    "收藏夹名称过长" to "Слишком длинное название папки",
+    "收藏夹数到达上限" to "Достигнут предел количества папок",
+    "今日精选" to "Подборка дня",
+    "请退出页面重试" to "Выйдите со страницы и повторите попытку",
+    "最近在听" to "Недавно прослушанное",
+    "登录后可访问我的收藏" to "Войдите, чтобы открыть избранное",
+    "删除歌单" to "Удалить плейлист",
+    "编辑歌单信息" to "Изменить сведения о плейлисте",
+    "已失效歌单" to "Недоступный плейлист",
+    "请求发起中" to "Отправка запроса…",
+    "解析播放地址失败" to "Не удалось получить ссылку воспроизведения",
+    "已经到底了" to "Больше ничего нет",
+    "合集暂无内容" to "В подборке нет содержимого",
+    "稍后再试试吧...." to "Повторите попытку позже",
+    "协同创作" to "Совместное творчество",
+    "已失效收藏夹" to "Недоступная папка избранного",
+    "已失效合集" to "Недоступная подборка",
+    "编辑成功！" to "Изменения сохранены",
+    "切换循环" to "Переключить повтор",
+    "应用正在录制屏幕画面和声音" to "Приложение записывает экран и звук",
+    "停止录制" to "Остановить запись",
+    "定位权限使用说明" to "О разрешении на геолокацию",
+    "位置权限使用说明" to "О разрешении на местоположение",
+    "附近的设备权限使用说明" to "О разрешении на доступ к ближайшим устройствам",
+    "通知权限使用说明" to "О разрешении на уведомления",
+    "访问日历权限使用说明" to "О разрешении на доступ к календарю",
+    "存储权限使用说明" to "О разрешении на доступ к хранилищу",
+    "电话信息权限使用说明" to "О разрешении на доступ к сведениям о телефоне",
+    "麦克风权限使用说明" to "О разрешении на микрофон",
+    "切换成功" to "Переключено",
+    "前进10秒" to "Вперёд на 10 секунд",
+    "后退10秒" to "Назад на 10 секунд",
+    "视频帧率过高，暂不支持该倍速" to "Слишком высокая частота кадров для этой скорости",
+    "去检查网络设置" to "Проверить настройки сети",
+    "可进行下两步操作" to "Выполните два следующих действия",
+    "点击手机app播放器“投屏”按钮。" to "Нажмите кнопку трансляции в плеере телефона",
+    "正在创建订单..." to "Создание заказа…",
+    "订单创建失败" to "Не удалось создать заказ",
+    "请返回详情页刷新后观看" to "Вернитесь на страницу видео и обновите её",
+    "支付失败" to "Не удалось оплатить",
+    "购买成功" to "Покупка выполнена",
+    "请先绑定手机号哦~" to "Сначала привяжите номер телефона",
+    "APK校验失败，请重新下载" to "Не удалось проверить APK. Скачайте его заново",
+    "文件操作错误，请检查设备是否有足够的存储空间" to "Ошибка работы с файлом. Проверьте свободное место",
+    "应用更新服务" to "Служба обновления приложения",
+    "正在更新客户端版本..." to "Обновление приложения…",
+    "没有找到浏览器, 请手动打开app.bilibili.com下载更新" to "Браузер не найден. Откройте app.bilibili.com для загрузки обновления",
+    "新版本安装包下载完成，立即更新?" to "Обновление загружено. Установить сейчас?",
+    "检查更新失败，请稍后再试/(ㄒoㄒ)/~~" to "Не удалось проверить обновления. Повторите попытку позже",
+    "免流量更新" to "Обновление без учёта трафика",
+    "更新内容:" to "Что нового:",
+    "忽略此版本的更新" to "Пропустить эту версию",
+    "增量升级失败, 切换全量升级" to "Не удалось установить частичное обновление. Загрузка полного пакета",
+    "合成最新安装包中..." to "Подготовка установочного пакета…",
+    "已经存在下载任务" to "Загрузка уже запущена",
+    "网络异常，请稍后重新下载" to "Ошибка сети. Повторите загрузку позже",
+    "存储设备不可用" to "Хранилище недоступно",
+    "目前没有网络，请在连接到网络后下载更新" to "Нет подключения. Подключитесь к сети для загрузки обновления",
+    "以后再说" to "Позже",
+    "更新包体积:" to "Размер обновления:",
+    "增量包包体积:" to "Размер частичного обновления:",
+    "已开始下载" to "Загрузка началась",
+    "免流量升级中..." to "Обновление без учёта трафика…",
+    "免流升级失败" to "Не удалось обновить приложение без учёта трафика",
+    "版本:" to "Версия:",
+    "720P 高清" to "720p HD",
+    "1080P 高清" to "1080p HD",
+    "X86处理器提示：X86平台处理器可能无法兼容投稿编辑功能" to "Редактор публикаций может не поддерживать процессоры x86",
+    "您的APP版本过低，无法正常使用投稿功能，请升级到最新版本" to "Для публикации необходимо обновить приложение",
+    "资源正在缓存中，请稍候" to "Материал загружается. Подождите",
+    "资源还未更新，请耐心等待" to "Материал ещё не обновлён",
 )
 
 @Suppress("unused")
@@ -735,6 +917,9 @@ val biliRussianLocalization = patch(
     category("Локализация")
     compatibleWith(*biliCompatibility)
     execute {
+        if (packageMetadata.packageName == BILI_PLAY) {
+            completePlayRussianResources()
+        } else {
         val existing = mutableSetOf<String>()
         val additions = linkedMapOf<String, String>()
         val files = listDecodableFiles("res/values*/strings.xml").toSet()
@@ -794,5 +979,101 @@ val biliRussianLocalization = patch(
             append("</resources>\n")
         }, Charsets.UTF_8)
         println("Bilibili Russian localization: ${additions.size} resource entries added; ${existing.size} existing entries preserved")
+        }
     }
+}
+
+// Version 6.10.0 contains five resource packages and an existing Russian
+// translation in the primary package. Never use a cross-package name map.
+private fun completePlayRussianResources() {
+    val defaultPath = "res/values/strings.xml"
+    val russianPath = "res/values-ru/strings.xml"
+    val files = listDecodableFiles("res/values*/strings.xml", packageName = BILI_PLAY).toSet()
+    if (defaultPath !in files || russianPath !in files)
+        throw PatchException("Bilibili: отсутствуют основные строки или штатный русский перевод")
+
+    val plain = linkedMapOf<String, String>()
+    val existing = mutableSetOf<String>()
+    val official = linkedMapOf<String, String>()
+    fun safeText(node: Element): String? {
+        if (node.getAttribute("translatable") == "false" || node.childNodes.length != 1 ||
+            node.firstChild.nodeType != org.w3c.dom.Node.TEXT_NODE) return null
+        return node.textContent.takeIf { it.isNotBlank() && '%' !in it &&
+            '{' !in it && '}' !in it && '\\' !in it && '\n' !in it &&
+            '<' !in it && '>' !in it && !it.startsWith("@") && !it.startsWith("?") }
+    }
+    document(defaultPath, BILI_PLAY).use { xml ->
+        val list = xml.getElementsByTagName("string")
+        for (i in 0 until list.length) {
+            val node = list.item(i) as Element
+            val value = safeText(node) ?: continue
+            plain[node.getAttribute("name")] = value
+        }
+    }
+    files.filter {
+        val folder = it.substringBeforeLast('/').substringAfterLast('/')
+        folder == "values-ru" || folder.startsWith("values-ru-") ||
+            folder == "values-b+ru" || folder.startsWith("values-b+ru+")
+    }.forEach { path ->
+        document(path, BILI_PLAY).use { xml ->
+            val list = xml.getElementsByTagName("string")
+            for (i in 0 until list.length) {
+                val node = list.item(i) as Element
+                val name = node.getAttribute("name")
+                existing.add(name)
+                if (path == russianPath) safeText(node)?.let { official[name] = it }
+            }
+        }
+    }
+
+    // Reuse a stock translation only when an identical source has exactly
+    // one Russian rendering. Do not copy ambiguous or formatted strings.
+    val bySource = mutableMapOf<String, MutableSet<String>>()
+    val cyrillic = Regex("[А-Яа-яЁё]")
+    official.forEach { (name, value) ->
+        val source = plain[name] ?: return@forEach
+        if (cyrillic.containsMatchIn(value))
+            bySource.getOrPut(source) { mutableSetOf() }.add(value)
+    }
+    val additions = linkedMapOf<String, String>()
+    var reused = 0
+    var manual = 0
+    for ((name, source) in plain) {
+        if (name in existing) continue
+        val stock = bySource[source]?.singleOrNull()
+        val translated = stock ?: russianLabels[source] ?: continue
+        if (stock != null) reused++ else manual++
+        additions[name] = translated
+    }
+    // English/Chinese localized fallback for base values whose source
+    // label is unknown. All names must resolve to a safe primary resource.
+    files.filter {
+        val folder = it.substringBeforeLast('/').substringAfterLast('/')
+        folder == "values-en" || folder == "values-zh" || folder == "values-zh-rCN" ||
+            folder == "values-zh-rHK" || folder == "values-zh-rTW"
+    }.sorted().forEach { path ->
+        document(path, BILI_PLAY).use { xml ->
+            val list = xml.getElementsByTagName("string")
+            for (i in 0 until list.length) {
+                val node = list.item(i) as Element
+                val name = node.getAttribute("name")
+                if (name !in plain || name in existing || name in additions) continue
+                val source = safeText(node) ?: continue
+                val translated = russianLabels[source] ?: continue
+                additions[name] = translated
+                manual++
+            }
+        }
+    }
+    if (additions.isEmpty()) throw PatchException("Bilibili: не найдены непереведённые строки")
+    document(russianPath, BILI_PLAY).use { xml ->
+        for ((name, translation) in additions) {
+            val node = xml.createElement("string")
+            node.setAttribute("name", name)
+            // Escape Android resource quoting, not the XML encoding itself.
+            node.textContent = translation.replace("\\", "\\\\").replace("'", "\\'").replace("\"", "\\\"")
+            xml.documentElement.appendChild(node)
+        }
+    }
+    println("Bilibili 6.10 Russian: added ${additions.size}, reused stock $reused, dictionary $manual; preserved ${existing.size}")
 }

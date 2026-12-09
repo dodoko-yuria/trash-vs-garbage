@@ -3,50 +3,40 @@
 Исходный проект: BiliRoamingX, Kofua и участники, GPL-3.0.
 https://github.com/BiliRoamingX/BiliRoamingX/tree/ae58109f3acdd53ec2d2b3fb439c2a2ef1886221
 
-В исходном дереве найдено 97 файлов *Patch.kt (включая внутренние и универсальные).
-Исходные патчи используют форк ReVanced Patcher 19.3.1, отдельное приложение integrations,
-JNI/Dobby, protobuf, KSP и Android-ресурсы. Нативный код и исходники integrations не
-перенесены; готовые JAR/APK ReVanced не выдаются за MPP.
+## Проверенный образец для статического анализа
 
-| Исходник BiliRoamingX | Порт TVG |
+- Package: com.bilibili.app.in, 6.10.0, versionCode 9220200.
+- XAPK: base APK, config.arm64_v8a.apk, config.xxhdpi.apk; minSdk 29, targetSdk 36.
+- SHA256 XAPK: 653a01a6f5f107ef150f0833febcf1510580606ef8dda6c3ddc663ab7208f33a.
+- 36 DEX; 5 resource packages. Main package: 10233 simple default strings,
+  8482 Russian simple strings, 1173 Chinese default strings without Russian entry.
+- Analysis of DEX/ARSC/AXML by static parsing. No APK repack or device runtime
+  validation was performed. No proprietary APK/DEX files included in repository.
+
+## BiliRoamingX ports
+
+| Patch | Evidence in Play 6.10.0 |
 | --- | --- |
-| HideFollowButtonPatch | Скрыть кнопки подписки |
-| UpRcmdAdsPatch | Скрыть рекламные рекомендации авторов |
-| UidCopyNoPrefixPatch | Копировать UID без префикса |
-| SharePatch | Удалить отслеживание из ссылок |
-| ModulePreDownloadHookPatch | Отключить предварительную загрузку модулей (не HD) |
-| KeepDataWhenUninstallPatch | Предложить сохранение данных при удалении |
-| NoManageSpaceActivityPatch | Убрать собственный экран управления хранилищем |
-| MakeTextSelectablePatch | Разрешить выделение текста |
+| HideFollowButtonPatch | ReplyControl.getShowFollowBtn, ModuleAuthor/ModuleAuthorForward.getShowFollow |
+| UpRcmdAdsPatch | SourceContentDto.getAdContent, hasAdContent, AdDto.getDefaultInstance; non-null default instead of null |
+| SharePatch | One matching signature (two strings -> string) with four tracking keys, classes13.dex, last argument v8 |
+| ModulePreDownloadHookPatch | ConfigV3.o()V, classes15.dex; force_webview removed in this version |
+| KeepDataWhenUninstallPatch | Manifest does not set hasFragileUserData |
+| MakeTextSelectablePatch | Existing five theseus layouts, including renamed theseus_ogv_detail_layout_expandable_text |
+| TextFoldPatch | Partial port, ReplyControl.getMaxLine()J, 100-line limit |
+| PerAppLanguagePatch | No localeConfig in manifest; actual supported primary package locales |
+| UidCopyNoPrefixPatch | Old constants absent; unavailable for Play 6.10.0 |
+| NoManageSpaceActivityPatch | No manageSpaceActivity in manifest; unavailable for Play 6.10.0 |
 
-Изменения: Morphe DSL, проверка количества совпадений, отдельный opt-in вместо
-встроенных переключателей integrations, российские названия/описания/категории.
-Не включать все экспериментальные патчи сразу. Применение к реальному APK
-и поведение на Android пока не проверены.
+Russian localization: 895 dictionary keys plus runtime reuse of unambiguous exact
+stock translations. Static analysis found 270 potential reuse candidates before
+XML/format/markup checks. Restrict changes to main resource package; preserve
+existing Russian strings. Explicitly exclude formatted/markup strings and
+resource aliases. Other four resource packages and non-resource UI are not
+fully localized. Full translation and UI regression testing remain pending.
 
-## Русский язык
-
-Словарь: 517 китайских вариантов и 197 английских вариантов статических UI-строк.
-Английские подписи добавлены для современного международного клиента.
-Это число словарных ключей, не количество фактически переведённых ресурсов.
-Добавляется отдельный values-ru XML; существующие русские ресурсы, форматные
-строки, разметка, данные пользователей и языки не заменяются. Число совпадений
-пишется в лог Morphe. Серверный UI, нативные строки, массивы и plurals пока
-не локализованы. Для полного перевода требуется оригинальный APK конкретной
-версии и извлечение его ресурсов, а затем проверка экрана за экраном.
-
-## Целевые версии международного клиента
-
-Основной клиент: [Google Play](https://play.google.com/store/apps/details?id=com.bilibili.app.in).
-Экспериментальные цели: 6.10.0 (9220200 в каталоге APKPure, 2 декабря 2026)
-и 6.9.0 (9200600, 18 ноября 2026). См. https://apkpure.net/bilibili-cn/com.bilibili.app.in/versions.
-Версия Play Store может отличаться по региону, устройству и этапу распространения.
-Поддержка XAPK заявлена как предпочтительный, не обязательный тип файла.
-Другие два пакета (tv.danmaku.bili и tv.danmaku.bilibilihd) сохранены как
-ранее существовавшие экспериментальные цели; новые версии для них не исследованы.
-
-Байт-код и ресурсы 6.10.0 не получены. Версии указаны как цели проверки,
-а не как подтверждённая совместимость. Не считать старые fingerprints
-валидными для 6.x без анализа оригинального APK/набора split APK.
-Для полноценного порта нужен оригинальный пакет с base.apk и конфигурационными
-split APK (архитектура arm64-v8a, языковые модули, DPI).
+The international client is the primary target (6.10.0 / 9220200 experimental).
+China/HD legacy compatibility declarations remain, untested.
+All Bilibili patches opt-in. No integrations/JNI/protobuf runtime module is
+ported; no claim of complete BiliRoamingX coverage. Use original XAPK/split set,
+not already modified APK. Source references retained under GPL-3.0.
