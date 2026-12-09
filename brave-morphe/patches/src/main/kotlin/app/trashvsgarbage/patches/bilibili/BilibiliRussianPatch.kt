@@ -10,7 +10,7 @@ import org.w3c.dom.Element
 
 // Exact translations of ordinary static UI labels, not a general text hook.
 // The actual APK determines which labels and resource names exist.
-private val russianLabels = mapOf(
+internal val russianLabels = mapOf(
     "首页" to "Главная",
     "首頁" to "Главная",
     "推荐" to "Рекомендации",

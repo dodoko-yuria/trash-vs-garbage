@@ -8,6 +8,8 @@
 package app.trashvsgarbage.patches.bilibili
 
 import app.morphe.patcher.Fingerprint
+import app.morphe.patcher.InstructionLocation.MatchAfterImmediately
+import app.morphe.patcher.methodCall
 import app.morphe.patcher.string
 import app.morphe.patcher.extensions.InstructionExtensions.addInstruction
 import app.morphe.patcher.extensions.InstructionExtensions.addInstructions
@@ -108,17 +110,41 @@ val biliBlockRecommendedAds = patch(
 @Suppress("unused")
 val biliUidCopy = patch(
     name = "Копировать UID без префикса",
-    description = "При копировании идентификатора из профиля оставляет только его значение, без UID:. Только старые клиенты.",
+    description = "При копировании идентификатора из настроек аккаунта оставляет только число, без UID:. В старых клиентах применяется к профилю.",
     default = false,
 ) {
     category("Интерфейс")
-    compatibleWith(*legacyBiliCompatibility)
+    compatibleWith(*biliCompatibility)
     execute {
-        val match = Fingerprint(strings = listOf("main.space-total.uid.0.click"),
-            filters = listOf(string("UID:%s"))).matchAll(1..1).single()
-        val site = match.instructionMatches.single()
-        val register = site.getInstruction<OneRegisterInstruction>().registerA
-        match.method.replaceInstruction(site.index, "const-string v$register, \"%s\"")
+        if (isBiliPlay()) {
+            // 6.10.0, classes10.dex: account-information click handler.
+            // R8 has merged many click handlers. Replace only the prefix
+            // of the StringBuilder for this branch, not the whole onClick.
+            val match = Fingerprint(
+                name = "onClick", returnType = "V",
+                parameters = listOf("Landroid/view/View;"),
+                strings = listOf("main.account-information.uid-num.0.click"),
+                filters = listOf(
+                    methodCall(smali = "Lcom/bilibili/lib/accountinfo/model/AccountInfo;->getMid()J"),
+                    string("UID:"),
+                    methodCall(smali = "Ljava/lang/StringBuilder;-><init>(Ljava/lang/String;)V",
+                        location = MatchAfterImmediately()),
+                    methodCall(smali = "Ljava/lang/StringBuilder;->append(J)Ljava/lang/StringBuilder;",
+                        location = MatchAfterImmediately()),
+                    methodCall(smali = "Ljava/lang/StringBuilder;->toString()Ljava/lang/String;",
+                        location = MatchAfterImmediately()),
+                )
+            ).matchAll(1..1).single()
+            val site = match.instructionMatches[1]
+            val register = site.getInstruction<OneRegisterInstruction>().registerA
+            match.method.replaceInstruction(site.index, "const-string v$register, \"\"")
+        } else {
+            val match = Fingerprint(strings = listOf("main.space-total.uid.0.click"),
+                filters = listOf(string("UID:%s"))).matchAll(1..1).single()
+            val site = match.instructionMatches.single()
+            val register = site.getInstruction<OneRegisterInstruction>().registerA
+            match.method.replaceInstruction(site.index, "const-string v$register, \"%s\"")
+        }
     }
 }
 

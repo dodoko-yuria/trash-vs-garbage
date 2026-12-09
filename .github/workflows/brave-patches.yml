@@ -125,7 +125,7 @@ jobs:
           ## Supported apps
           - Brave Browser 1.100.59 (ARM64): debloat, external autofill, privacy and interface patches.
           - Obtainium 1.7.5: Fix white navigation bar.
-          - Bilibili (Google Play) 6.10.0 (9220200): eight BiliRoamingX-derived ports and partial Russian resource localization; original XAPK statically inspected. APK application and runtime validation pending. China and HD declarations remain experimental.
+          - Bilibili (Google Play) 6.10.0 (9220200): eleven BiliRoamingX-derived ports and two partial Russian localization patches; original base APK statically inspected. APK application and runtime validation pending. China and HD declarations remain experimental.
           - Titanium 158.0.8127.107 / 159.0.8154.58 (ARM64): 72 local patches, migrated fingerprints and resource IDs; runtime validation pending.
 
           Import the single MPP into Morphe Manager. Select only the patches for the original app you are patching.
