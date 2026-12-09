@@ -30,8 +30,8 @@ private const val MENU_LIST = "Lfn8;"
 private const val VIEW = "Landroid/view/View;"
 private const val TEXT_VIEW = "Landroid/widget/TextView;"
 private const val PREFERENCE = "Landroidx/preference/Preference;"
-private const val POPUP = "Lh80;"
-private const val POPUP_LAYOUT = "Lp70;"
+private val POPUP get() = if (isTitanium159()) "Lx70;" else "Lh80;"
+private val POPUP_LAYOUT get() = if (isTitanium159()) "Lf70;" else "Lp70;"
 private const val DRAWABLE = "Landroid/graphics/drawable/Drawable;"
 private const val GRADIENT = "Landroid/graphics/drawable/GradientDrawable;"
 
@@ -845,7 +845,7 @@ val titaniumCustomMenuCorners = patch(
     default = false
 ) {
     category("Browser menu")
-    compatibleWith(titaniumCompatibility)
+    compatibleWith(titaniumCompatibility158And159)
     val radius by intOption(key = "radiusDp", default = 8,
         values = mapOf("Square (0 dp)" to 0, "4 dp" to 4, "8 dp" to 8, "12 dp" to 12, "16 dp" to 16, "24 dp" to 24),
         title = "Menu corner radius", description = "Corner radius of the browser menu.", required = true)
@@ -858,9 +858,9 @@ val titaniumCustomMenuCorners = patch(
                 "Ljava/lang/Integer;", "Landroid/graphics/Rect;", "Z", "Z"),
             returnType = "V").method
         val body = checkNotNull(target.implementation)
-        check(body.registerCount == 30 &&
+        check(body.registerCount == (if (isTitanium159()) 33 else 30) &&
             body.instructions.any { (it as? NarrowLiteralInstruction)?.narrowLiteral == 0x7f01011e } &&
-            body.instructions.any { (it as? NarrowLiteralInstruction)?.narrowLiteral == 0x7f090613 } &&
+            body.instructions.any { (it as? NarrowLiteralInstruction)?.narrowLiteral == (if (isTitanium159()) 0x7f09061c else 0x7f090613) } &&
             body.instructions.any {
                 val r = (it as? ReferenceInstruction)?.reference as? MethodReference
                 it.opcode == Opcode.INVOKE_STATIC && r?.definingClass == POPUP_LAYOUT &&
@@ -906,9 +906,9 @@ val titaniumCustomMenuCorners = patch(
             # The stock low-end menu uses this semantic theme color.
             invoke-virtual {v0}, ${VIEW}->getContext()Landroid/content/Context;
             move-result-object v1
-            const v2, 0x7f050185
+            const v2, ${if (isTitanium159()) 0x7f050187 else 0x7f050185}
             const-string v3, "SemanticColorUtils"
-            invoke-static {v1, v2, v3}, Ll39;->c(Landroid/content/Context;ILjava/lang/String;)I
+            invoke-static {v1, v2, v3}, ${if (isTitanium159()) "Lk49;" else "Ll39;"}->c(Landroid/content/Context;ILjava/lang/String;)I
             move-result v2
             :new_shape
             new-instance v1, ${GRADIENT}

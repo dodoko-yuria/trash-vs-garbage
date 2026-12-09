@@ -25,11 +25,11 @@ private const val VIEW = "Landroid/view/View;"
 private const val MARGINS = "Landroid/view/ViewGroup\$MarginLayoutParams;"
 private const val PARAMS = "Landroid/view/ViewGroup\$LayoutParams;"
 private const val RECYCLER = "Landroidx/recyclerview/widget/RecyclerView;"
-private const val MAIN = "Ljyd;"
-private const val DETAIL = "Led3;"
-private const val STYLE = "Lbd3;"
-private val offsetArgs = listOf("Landroid/graphics/Rect;", VIEW, RECYCLER, "Lwwc;")
-private val detailArgs = listOf(VIEW, STYLE)
+private val MAIN get() = if (isTitanium159()) "Lazd;" else "Ljyd;"
+private val DETAIL get() = if (isTitanium159()) "Lwc3;" else "Led3;"
+private val STYLE get() = if (isTitanium159()) "Ltc3;" else "Lbd3;"
+private val offsetArgs get() = listOf("Landroid/graphics/Rect;", VIEW, RECYCLER, if (isTitanium159()) "Ldxc;" else "Lwwc;")
+private val detailArgs get() = listOf(VIEW, STYLE)
 
 /** Titanium's settings-specific decorators are instantiated by Ly6e.h.
  * Keep stock row contents, grouping, vertical spacing and backgrounds.
@@ -41,7 +41,7 @@ val titaniumFullWidthSettings = patch(
     default = false
 ) {
     category("Settings")
-    compatibleWith(titaniumCompatibility)
+    compatibleWith(titaniumCompatibility158And159)
     val fullWidth by booleanOption(key = "fullWidth", default = true,
         title = "Full-width rows", description = "Remove external horizontal margins from settings rows.", required = true)
     val flatBackground by booleanOption(key = "flatBackground", default = true,
@@ -53,7 +53,7 @@ val titaniumFullWidthSettings = patch(
             definingClass = MAIN, name = "g", returnType = "V", parameters = offsetArgs
         ).method
         val body = checkNotNull(main.implementation)
-        check(body.registerCount == 5 && (main.accessFlags and 8) == 0)
+        check(body.registerCount == (if (isTitanium159()) 10 else 5) && (main.accessFlags and 8) == 0)
         val insns = body.instructions
         val marginCalls = insns.indices.filter { i ->
             val r = (insns[i] as? ReferenceInstruction)?.reference as? MethodReference
@@ -71,22 +71,37 @@ val titaniumFullWidthSettings = patch(
         val rightField = (right as? ReferenceInstruction)?.reference as? FieldReference
         val apply = insns[i + 1] as? FiveRegisterInstruction
         val applyRef = (apply as? ReferenceInstruction)?.reference as? MethodReference
-        check(call.registerCount == 5 && call.registerC == 1 &&
-            call.registerD == 3 && call.registerE == 0 &&
-            call.registerF == 4 && call.registerG == 0 &&
-            left?.opcode == Opcode.IGET && left.registerA == 3 && left.registerB == 0 &&
-            leftField?.definingClass == MAIN && leftField.name == "b" && leftField.type == "I" &&
-            right?.opcode == Opcode.IGET && right.registerA == 4 && right.registerB == 1 &&
-            rightField?.definingClass == MARGINS && rightField.name == "rightMargin" && rightField.type == "I" &&
-            apply?.opcode == Opcode.INVOKE_VIRTUAL && apply.registerCount == 2 &&
-            apply.registerC == 2 && apply.registerD == 1 &&
-            applyRef?.definingClass == VIEW && applyRef.name == "setLayoutParams" &&
-            applyRef.returnType == "V" && applyRef.parameterTypes.map { it.toString() } == listOf(PARAMS)
-        ) { "Titanium main settings margins changed" }
-
-        // v3 and v4 are already the original integer margin arguments.
-        body.replaceInstruction(i - 3, BuilderInstruction11n(Opcode.CONST_4, 3, 0))
-        body.replaceInstruction(i - 1, BuilderInstruction11n(Opcode.CONST_4, 4, 0))
+        if (isTitanium159()) {
+            val l = insns[i - 2] as TwoRegisterInstruction
+            val lf = (l as ReferenceInstruction).reference as FieldReference
+            check(call.registerCount == 5 && call.registerC == 9 &&
+                call.registerD == 5 && call.registerE == 3 && call.registerF == 6 && call.registerG == 0 &&
+                l.opcode == Opcode.IGET && l.registerA == 5 && l.registerB == 5 &&
+                lf.definingClass == MAIN && lf.name == "b" && lf.type == "I" &&
+                right?.opcode == Opcode.IGET && right.registerA == 6 && right.registerB == 9 &&
+                rightField?.definingClass == MARGINS && rightField.name == "rightMargin" &&
+                apply?.opcode == Opcode.INVOKE_VIRTUAL && apply.registerC == 7 && apply.registerD == 9 &&
+                applyRef?.definingClass == VIEW && applyRef.name == "setLayoutParams")
+            body.replaceInstruction(i - 2, BuilderInstruction11n(Opcode.CONST_4, 5, 0))
+            body.replaceInstruction(i - 1, BuilderInstruction11n(Opcode.CONST_4, 6, 0))
+        } else {
+            check(call.registerCount == 5 && call.registerC == 1 &&
+                call.registerD == 3 && call.registerE == 0 &&
+                call.registerF == 4 && call.registerG == 0 &&
+                left?.opcode == Opcode.IGET && left.registerA == 3 && left.registerB == 0 &&
+                leftField?.definingClass == MAIN && leftField.name == "b" && leftField.type == "I" &&
+                right?.opcode == Opcode.IGET && right.registerA == 4 && right.registerB == 1 &&
+                rightField?.definingClass == MARGINS && rightField.name == "rightMargin" && rightField.type == "I" &&
+                apply?.opcode == Opcode.INVOKE_VIRTUAL && apply.registerCount == 2 &&
+                apply.registerC == 2 && apply.registerD == 1 &&
+                applyRef?.definingClass == VIEW && applyRef.name == "setLayoutParams" &&
+                applyRef.returnType == "V" && applyRef.parameterTypes.map { it.toString() } == listOf(PARAMS)
+            ) { "Titanium main settings margins changed" }
+    
+            // v3 and v4 are already the original integer margin arguments.
+            body.replaceInstruction(i - 3, BuilderInstruction11n(Opcode.CONST_4, 3, 0))
+            body.replaceInstruction(i - 1, BuilderInstruction11n(Opcode.CONST_4, 4, 0))
+        }
 
         // The shared hd3.b routine is also used outside Settings. Replace
         // only its two callers within the settings-specific detail decorator.
@@ -147,7 +162,7 @@ val titaniumFullWidthSettings = patch(
             :done
             return-void
             :stock
-            invoke-static {p0, p1}, Lhd3;->b(${VIEW}${STYLE})V
+            invoke-static {p0, p1}, ${if (isTitanium159()) "Lzc3;" else "Lhd3;"}->b(${VIEW}${STYLE})V
             return-void
         """.trimIndent())
         check(clazz.methods.add(helper))
@@ -157,7 +172,7 @@ val titaniumFullWidthSettings = patch(
         ).method
         val draw = Fingerprint(
             definingClass = DETAIL, name = "h", returnType = "V",
-            parameters = listOf("Landroid/graphics/Canvas;", RECYCLER, "Lwwc;")
+            parameters = listOf("Landroid/graphics/Canvas;", RECYCLER, if (isTitanium159()) "Ldxc;" else "Lwwc;")
         ).method
         listOf(Triple(offsets, 5, 2 to 0), Triple(draw, 10, 4 to 5)).forEach { (target, registers, expected) ->
             val impl = checkNotNull(target.implementation)
@@ -167,7 +182,7 @@ val titaniumFullWidthSettings = patch(
                 index.takeIf {
                     instruction.opcode == Opcode.INVOKE_STATIC &&
                         instruction is FiveRegisterInstruction && instruction.registerCount == 2 &&
-                        method?.definingClass == "Lhd3;" && method.name == "b" &&
+                        method?.definingClass == (if (isTitanium159()) "Lzc3;" else "Lhd3;") && method.name == "b" &&
                         method.returnType == "V" &&
                         method.parameterTypes.map { it.toString() } == detailArgs
                 }
@@ -222,7 +237,7 @@ private fun flattenTitaniumSettingsRows() {
     """.trimIndent())
     check(mainClass.methods.add(helper))
     val ref = ImmutableMethodReference(MAIN, name, args, "V")
-    val drawArgs = listOf("Landroid/graphics/Canvas;", RECYCLER, "Lwwc;")
+    val drawArgs = listOf("Landroid/graphics/Canvas;", RECYCLER, if (isTitanium159()) "Ldxc;" else "Lwwc;")
     val main = Fingerprint(definingClass = MAIN, name = "h", returnType = "V",
         parameters = drawArgs).method
     val mb = checkNotNull(main.implementation)
@@ -248,7 +263,7 @@ private fun flattenTitaniumSettingsRows() {
         0x000a, emptySet(), emptySet(), ImmutableMethodImplementation(3,
             listOf(ImmutableInstruction10x(Opcode.RETURN_VOID)), emptyList(), emptyList())))
     detailHelper.addInstructionsWithLabels(0, """
-        invoke-static {p0, p1}, Lhd3;->a($VIEW$STYLE)V
+        invoke-static {p0, p1}, ${if (isTitanium159()) "Lzc3;" else "Lhd3;"}->a($VIEW$STYLE)V
         invoke-virtual {p0}, $VIEW->getBackground()$drawable
         move-result-object v0
         invoke-static {p0, v0}, $MAIN->$name($VIEW$drawable)V
@@ -262,7 +277,7 @@ private fun flattenTitaniumSettingsRows() {
     val detailSites = db.instructions.mapIndexedNotNull { i, op ->
         val r = (op as? ReferenceInstruction)?.reference as? MethodReference
         i.takeIf { op.opcode == Opcode.INVOKE_STATIC && op is FiveRegisterInstruction &&
-            r?.definingClass == "Lhd3;" && r.name == "a" && r.returnType == "V" &&
+            r?.definingClass == (if (isTitanium159()) "Lzc3;" else "Lhd3;") && r.name == "a" && r.returnType == "V" &&
             r.parameterTypes.map { it.toString() } == detailArgs }
     }
     check(detailSites.size == 2) { "Titanium detail settings background sites changed" }

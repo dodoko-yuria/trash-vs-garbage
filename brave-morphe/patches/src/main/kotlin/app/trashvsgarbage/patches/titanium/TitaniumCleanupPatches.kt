@@ -195,15 +195,15 @@ val titaniumHideSettingsHelp = patch(
     default = false
 ) {
     category("Settings")
-    compatibleWith(titaniumCompatibility)
+    compatibleWith(titaniumCompatibility158And159)
     execute {
         val create = Fingerprint(
-            definingClass = "Lg8e;", name = "b", returnType = "V",
-            parameters = listOf(MENU, "Lsi2;", "Lf8e;")
+            definingClass = if (isTitanium159()) "Lb9e;" else "Lg8e;", name = "b", returnType = "V",
+            parameters = listOf(MENU, if (isTitanium159()) "Lli2;" else "Lsi2;", if (isTitanium159()) "La9e;" else "Lf8e;")
         ).method
         val prepare = Fingerprint(
-            definingClass = "Lg8e;", name = "d", returnType = "V",
-            parameters = listOf(MENU, "Lf8e;")
+            definingClass = if (isTitanium159()) "Lb9e;" else "Lg8e;", name = "d", returnType = "V",
+            parameters = listOf(MENU, if (isTitanium159()) "La9e;" else "Lf8e;")
         ).method
         val createBody = checkNotNull(create.implementation)
         val prepareBody = checkNotNull(prepare.implementation)
@@ -211,13 +211,13 @@ val titaniumHideSettingsHelp = patch(
             listOf(create, prepare).all { (it.accessFlags and 8) != 0 })
         fun hasLiteral(value: Int, instructions: List<com.android.tools.smali.dexlib2.iface.instruction.Instruction>) =
             instructions.any { (it as? NarrowLiteralInstruction)?.narrowLiteral == value }
-        check(hasLiteral(0x7f0107ab, createBody.instructions) &&
+        check(hasLiteral(if (isTitanium159()) 0x7f0107bd else 0x7f0107ab, createBody.instructions) &&
             createBody.instructions.count {
                 val r = (it as? ReferenceInstruction)?.reference as? MethodReference
                 r?.definingClass == MENU && r.name == "add" &&
                     r.parameterTypes.map { p -> p.toString() } == List(4) { "I" }
             } == 1)
-        val ids = listOf(0x7f0107ab, 0x7f0107ae, 0x7f0107ad, 0x7f010642)
+        val ids = if (isTitanium159()) listOf(0x7f0107bd, 0x7f0107c0, 0x7f0107bf, 0x7f010653) else listOf(0x7f0107ab, 0x7f0107ae, 0x7f0107ad, 0x7f010642)
         check(ids.all { hasLiteral(it, prepareBody.instructions) })
         // The create helper only adds the default Help item and its icon.
         create.addInstructions(0, "return-void")

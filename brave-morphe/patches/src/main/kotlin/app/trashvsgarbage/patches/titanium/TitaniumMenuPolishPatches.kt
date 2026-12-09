@@ -25,8 +25,8 @@ import com.android.tools.smali.dexlib2.immutable.instruction.ImmutableInstructio
 import com.android.tools.smali.dexlib2.immutable.instruction.ImmutableInstruction11x
 import com.android.tools.smali.dexlib2.immutable.reference.ImmutableMethodReference
 
-private const val APP_MENU = "Lh80;"
-private const val MENU_FACTORY = "Lm80;"
+private val APP_MENU get() = if (isTitanium159()) "Lx70;" else "Lh80;"
+private val MENU_FACTORY get() = if (isTitanium159()) "Lc80;" else "Lm80;"
 private const val RES = "Landroid/content/res/Resources;"
 private const val VIEW = "Landroid/view/View;"
 private const val IMAGE = "Landroid/widget/ImageView;"
@@ -66,7 +66,7 @@ val titaniumCompactAppMenu = patch(
     default = false
 ) {
     category("Browser menu")
-    compatibleWith(titaniumCompatibility)
+    compatibleWith(titaniumCompatibility158And159)
     val maxWidthDp by intOption(key = "maxWidthDp", default = 280,
         values = mapOf("200 dp" to 200, "220 dp" to 220, "240 dp" to 240, "260 dp" to 260, "280 dp" to 280, "300 dp" to 300, "320 dp" to 320, "360 dp" to 360, "400 dp" to 400, "800 dp" to 800),
         title = "Maximum menu width", description = "Upper content-width limit. 800 dp is the original limit; narrow windows still clamp the menu.", required = true,
@@ -85,12 +85,12 @@ val titaniumCompactAppMenu = patch(
                 "Ljava/lang/Integer;", "Landroid/graphics/Rect;", "Z", "Z"),
             returnType = "V").method
         val body = checkNotNull(target.implementation)
-        check(body.registerCount == 30)
+        check(body.registerCount == if (isTitanium159()) 33 else 30)
         if (width != 800) {
             val insns = body.instructions
             val sites = target.menuCalls(RES, "getDimensionPixelSize", "I", listOf("I")).filter { i ->
                 i > 0 && i + 1 < insns.size &&
-                    (insns[i - 1] as? NarrowLiteralInstruction)?.narrowLiteral == 0x7f080843 &&
+                    (insns[i - 1] as? NarrowLiteralInstruction)?.narrowLiteral == (if (isTitanium159()) 0x7f080854 else 0x7f080843) &&
                     (insns[i - 1] as? OneRegisterInstruction)?.registerA ==
                         (insns[i] as FiveRegisterInstruction).registerD &&
                     insns[i + 1].opcode == Opcode.MOVE_RESULT &&
@@ -98,7 +98,7 @@ val titaniumCompactAppMenu = patch(
             }
             check(sites.size == 1 &&
                 target.menuCalls("Landroid/widget/PopupWindow;", "setWidth", "V", listOf("I")).size == 1 &&
-                target.menuCalls("Lwuh;", "b", "I", List(5) { "I" }).size == 1)
+                target.menuCalls(if (isTitanium159()) "Ljwh;" else "Lwuh;", "b", "I", List(5) { "I" }).size == (if (isTitanium159()) 2 else 1))
             val name = "tvgCompactMenuMaxWidth"
             val args = listOf(RES, "I")
             val clazz = mutableClassDefBy(APP_MENU)
@@ -218,7 +218,7 @@ val titaniumRemoveMenuAndToolbarLines = patch(
     default = false
 ) {
     category("Appearance")
-    compatibleWith(titaniumCompatibility)
+    compatibleWith(titaniumCompatibility158And159)
     val removeMenuDividers by booleanOption(key = "removeMenuDividers", default = true,
         title = "Remove menu dividers", description = "Hide the separator rows in the browser menu.", required = true)
     val removeToolbarHairline by booleanOption(key = "removeToolbarHairline", default = true,
@@ -227,15 +227,15 @@ val titaniumRemoveMenuAndToolbarLines = patch(
         title = "Remove web-content hairline", description = "Hide the additional divider above webpage content.", required = true)
     execute {
         if (removeMenuDividers != false) {
-            val append = Fingerprint(definingClass = MENU_FACTORY, name = "o",
-                parameters = listOf("Lcy8;", "I"), returnType = "V").method
-            val appendArray = Fingerprint(definingClass = MENU_FACTORY, name = "p",
+            val append = Fingerprint(definingClass = MENU_FACTORY, name = if (isTitanium159()) "p" else "o",
+                parameters = listOf(if (isTitanium159()) "Laz8;" else "Lcy8;", "I"), returnType = "V").method
+            val appendArray = Fingerprint(definingClass = MENU_FACTORY, name = if (isTitanium159()) "q" else "p",
                 parameters = listOf("Ljava/util/ArrayList;"), returnType = "V").method
             check(listOf(append, appendArray).all {
                 checkNotNull(it.implementation).registerCount == 4 && (it.accessFlags and 8) != 0 &&
                     it.menuCalls(MENU_FACTORY, "d", "Lorg/chromium/ui/modelutil/PropertyModel;", listOf("I")).size == 1
-            } && appendArray.hasMenuLiteral(0x7f010439))
-            check(append.menuCalls("Lfn8;", "E", "V", listOf("Ljava/lang/Object;")).size == 1 &&
+            } && appendArray.hasMenuLiteral(if (isTitanium159()) 0x7f01043d else 0x7f010439))
+            check(append.menuCalls(if (isTitanium159()) "Leo8;" else "Lfn8;", if (isTitanium159()) "G" else "E", "V", listOf("Ljava/lang/Object;")).size == 1 &&
                 appendArray.menuCalls("Ljava/util/ArrayList;", "add", "Z", listOf("Ljava/lang/Object;")).size == 1)
             append.addInstructions(0, "return-void")
             appendArray.addInstructions(0, "return-void")
@@ -248,7 +248,7 @@ val titaniumRemoveMenuAndToolbarLines = patch(
             val ctor = Fingerprint(definingClass = HAIRLINE, name = "<init>",
                 parameters = listOf("Landroid/content/Context;", "Landroid/util/AttributeSet;"),
                 returnType = "V").method
-            check(ctor.hasMenuLiteral(0x7f09073f))
+            check(ctor.hasMenuLiteral(if (isTitanium159()) 0x7f090757 else 0x7f09073f))
             val noDraw = MutableMethod(ImmutableMethod(HAIRLINE, "onDraw",
                 listOf(ImmutableMethodParameter("Landroid/graphics/Canvas;", emptySet(), null)),
                 "V", 0x0004, emptySet(), emptySet(),
@@ -261,7 +261,7 @@ val titaniumRemoveMenuAndToolbarLines = patch(
             val web = Fingerprint(definingClass = WEB_HAIRLINE, name = "onFinishInflate",
                 parameters = emptyList(), returnType = "V").method
             val body = checkNotNull(web.implementation)
-            check(body.registerCount == 2 && web.hasMenuLiteral(0x7f010dc8))
+            check(body.registerCount == 2 && web.hasMenuLiteral(if (isTitanium159()) 0x7f010deb else 0x7f010dc8))
             val sites = body.instructions.mapIndexedNotNull { i, op ->
                 val field = (op as? ReferenceInstruction)?.reference as? FieldReference
                 i.takeIf { op.opcode == Opcode.IPUT_OBJECT && field?.definingClass == WEB_HAIRLINE &&
