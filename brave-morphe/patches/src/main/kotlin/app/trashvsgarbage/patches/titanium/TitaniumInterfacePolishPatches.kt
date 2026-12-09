@@ -61,6 +61,59 @@ private fun polishHelper(owner: String, name: String, args: List<String>, regist
 /** Aggregate selected visibility patches once per patching run. The unnamed
  * dependency is reset on execute and finalized after all selected patches.
  * No global setting in the APK and no per-item runtime hooks. */
+// Exact resource-name matches from both original resources.arsc tables.
+private val titanium159MenuIds by lazy { mapOf(
+    0x7f010528 to 0x7f01052c,
+    0x7f01076a to 0x7f01077c,
+    0x7f01052f to 0x7f010533,
+    0x7f010511 to 0x7f010515,
+    0x7f01060d to 0x7f01061f,
+    0x7f010994 to 0x7f0109a6,
+    0x7f0100d5 to 0x7f0100d5,
+    0x7f010b04 to 0x7f010b1f,
+    0x7f010bc0 to 0x7f010bdc,
+    0x7f01037d to 0x7f010381,
+    0x7f010ba4 to 0x7f010bc0,
+    0x7f010a52 to 0x7f010a64,
+    0x7f010655 to 0x7f010666,
+    0x7f010a92 to 0x7f010aa4,
+    0x7f0107f9 to 0x7f01080b,
+    0x7f010a1d to 0x7f010a2f,
+    0x7f010969 to 0x7f01097b,
+    0x7f01088a to 0x7f01089c,
+    0x7f010897 to 0x7f0108a9,
+    0x7f01089a to 0x7f0108ac,
+    0x7f01088b to 0x7f01089d,
+    0x7f010454 to 0x7f010458,
+    0x7f0101f4 to 0x7f0101f5,
+    0x7f01055c to 0x7f010560,
+    0x7f010ab2 to 0x7f010ac4,
+    0x7f010ab3 to 0x7f010ac5,
+    0x7f01014a to 0x7f01014b,
+    0x7f01014b to 0x7f01014c,
+    0x7f0109f4 to 0x7f010a06,
+    0x7f010668 to 0x7f010679,
+    0x7f0106ca to 0x7f0106db,
+    0x7f01095d to 0x7f01096f,
+    0x7f010e11 to 0x7f010e39,
+    0x7f010712 to 0x7f010723,
+    0x7f0105e4 to 0x7f0105e8,
+    0x7f010a7a to 0x7f010a8c,
+    0x7f010728 to 0x7f010739,
+    0x7f0108f4 to 0x7f010906,
+    0x7f010910 to 0x7f010922,
+    0x7f0104b1 to 0x7f0104b5,
+    0x7f010426 to 0x7f01042a,
+    0x7f0105f2 to 0x7f010604,
+    0x7f010dfb to 0x7f010e1e,
+    0x7f010801 to 0x7f010813,
+    0x7f010765 to 0x7f010777,
+    0x7f0107c3 to 0x7f0107d5,
+    0x7f0102cc to 0x7f0102ce,
+    0x7f0102d2 to 0x7f0102d4,
+    0x7f0103d4 to 0x7f0103d8,
+    0x7f010687 to 0x7f010698
+) }
 private val selectedMenuIds = linkedSetOf<Int>()
 private val selectedLegacyMenuActions = linkedSetOf<String>()
 private val titaniumMenuVisibility = patch {
@@ -71,14 +124,18 @@ private val titaniumMenuVisibility = patch {
     finalize {
         try {
             if (selectedMenuIds.isNotEmpty() || selectedLegacyMenuActions.isNotEmpty()) {
-                val menu = Fingerprint(definingClass = MENU_OWNER, name = "g",
-                    returnType = "Lcy8;", parameters = emptyList()).method
+                val v159 = isTitanium159()
+                val menu = Fingerprint(definingClass = if (v159) "Larg;" else MENU_OWNER, name = if (v159) "f" else "g",
+                    returnType = if (v159) "Laz8;" else "Lcy8;", parameters = emptyList()).method
                 check(checkNotNull(menu.implementation).registerCount == 35)
                 if (selectedLegacyMenuActions.isNotEmpty()) removeTitaniumLegacyMenuRows(menu,
                     "hideBrowsingData" in selectedLegacyMenuActions,
                     "hidePasswords" in selectedLegacyMenuActions,
                     "hideTranslate" in selectedLegacyMenuActions)
-                if (selectedMenuIds.isNotEmpty()) filterTitaniumMenuRows(menu, selectedMenuIds)
+                if (selectedMenuIds.isNotEmpty()) {
+                    val ids = if (v159) selectedMenuIds.map { titanium159MenuIds.getValue(it) }.toSet() else selectedMenuIds
+                    filterTitaniumMenuRows(menu, ids)
+                }
             }
         } finally {
             selectedMenuIds.clear()
@@ -94,7 +151,7 @@ val titaniumMenuHideBrowsingData = patch(
     default = false
 ) {
     category("Browser menu")
-    compatibleWith(titaniumCompatibility)
+    compatibleWith(titaniumCompatibility158And159)
     dependsOn(titaniumMenuVisibility)
     execute { selectedLegacyMenuActions.add("hideBrowsingData") }
 }
@@ -106,7 +163,7 @@ val titaniumMenuHideTranslate = patch(
     default = false
 ) {
     category("Browser menu")
-    compatibleWith(titaniumCompatibility)
+    compatibleWith(titaniumCompatibility158And159)
     dependsOn(titaniumMenuVisibility)
     execute { selectedLegacyMenuActions.add("hideTranslate") }
 }
@@ -118,7 +175,7 @@ val titaniumHideExtensionsMenu = patch(
     default = false
 ) {
     category("Browser menu")
-    compatibleWith(titaniumCompatibility)
+    compatibleWith(titaniumCompatibility158And159)
     dependsOn(titaniumMenuVisibility)
     val hideExtensions by booleanOption(key = "hideExtensions", default = true,
         title = "Hide Extensions", description = "Hides the Extensions parent submenu. Installed extensions remain enabled. The separate Open extensions menu command has its own option.", required = true)
@@ -143,7 +200,7 @@ val titaniumHidePasswordsMenu = patch(
     default = false
 ) {
     category("Browser menu")
-    compatibleWith(titaniumCompatibility)
+    compatibleWith(titaniumCompatibility158And159)
     dependsOn(titaniumMenuVisibility)
     val hidePasswords by booleanOption(key = "hidePasswords", default = true,
         title = "Hide Passwords and autofill", description = "Remove the browser menu entry without disabling Android Autofill.", required = true)
@@ -168,7 +225,7 @@ val titaniumHideShareMenu = patch(
     default = false
 ) {
     category("Browser menu")
-    compatibleWith(titaniumCompatibility)
+    compatibleWith(titaniumCompatibility158And159)
     dependsOn(titaniumMenuVisibility)
     val hideSaveShare by booleanOption(key = "hideSaveShare", default = true,
         title = "Hide Save and share", description = "Hides the Save and share parent menu and its audited variants. Does not disable sharing via Android or other browser surfaces.", required = true)
@@ -193,7 +250,7 @@ val titaniumHideHistoryMenu = patch(
     default = false
 ) {
     category("Browser menu")
-    compatibleWith(titaniumCompatibility)
+    compatibleWith(titaniumCompatibility158And159)
     dependsOn(titaniumMenuVisibility)
     val hideHistory by booleanOption(key = "hideHistory", default = true,
         title = "Hide History", description = "Hides the browser history shortcut. Visits continue to be recorded according to the existing profile settings.", required = true)
@@ -212,7 +269,7 @@ val titaniumHideMoreToolsMenu = patch(
     default = false
 ) {
     category("Browser menu")
-    compatibleWith(titaniumCompatibility)
+    compatibleWith(titaniumCompatibility158And159)
     dependsOn(titaniumMenuVisibility)
     val hideMoreTools by booleanOption(key = "hideMoreTools", default = true,
         title = "Hide More tools", description = "Hides the More tools parent row, including access to its child actions from the browser menu.", required = true)
@@ -234,20 +291,21 @@ val titaniumReplaceIncognitoMenuIcon = patch(
     default = false
 ) {
     category("Appearance")
-    compatibleWith(titaniumCompatibility)
+    compatibleWith(titaniumCompatibility158And159)
     execute {
-        val incognito = Fingerprint(definingClass = MENU_OWNER, name = "Q",
-            returnType = MENU_ITEM, parameters = emptyList()).method
+        val v159 = isTitanium159()
+        val incognito = Fingerprint(definingClass = if (v159) "Larg;" else MENU_OWNER, name = if (v159) "P" else "Q",
+            returnType = if (v159) "Lzy8;" else MENU_ITEM, parameters = emptyList()).method
         val ib = checkNotNull(incognito.implementation)
         check(ib.registerCount == 7 && ib.instructions.any {
-            (it as? NarrowLiteralInstruction)?.narrowLiteral == 0x7f01088a
+            (it as? NarrowLiteralInstruction)?.narrowLiteral == (if (v159) 0x7f01089c else 0x7f01088a)
         })
         val icon = ib.instructions.indices.single {
-            (ib.instructions[it] as? NarrowLiteralInstruction)?.narrowLiteral == 0x7f0902df
+            (ib.instructions[it] as? NarrowLiteralInstruction)?.narrowLiteral == (if (v159) 0x7f0902e3 else 0x7f0902df)
         }
         val reg = (ib.instructions[icon] as OneRegisterInstruction).registerA
         check(reg == 4 && ib.instructions[icon].opcode == Opcode.CONST)
-        ib.replaceInstruction(icon, BuilderInstruction31i(Opcode.CONST, reg, 0x7f09037a))
+        ib.replaceInstruction(icon, BuilderInstruction31i(Opcode.CONST, reg, if (v159) 0x7f09037f else 0x7f09037a))
     }
 }
 
@@ -258,7 +316,7 @@ val titaniumMenuHideNewTab = patch(
     default = false
 ) {
     category("Browser menu")
-    compatibleWith(titaniumCompatibility)
+    compatibleWith(titaniumCompatibility158And159)
     dependsOn(titaniumMenuVisibility)
     execute { selectedMenuIds.addAll(listOf(0x7f010897)) }
 }
@@ -270,7 +328,7 @@ val titaniumMenuHideIncognitoTab = patch(
     default = false
 ) {
     category("Browser menu")
-    compatibleWith(titaniumCompatibility)
+    compatibleWith(titaniumCompatibility158And159)
     dependsOn(titaniumMenuVisibility)
     execute { selectedMenuIds.addAll(listOf(0x7f01088a)) }
 }
@@ -282,7 +340,7 @@ val titaniumMenuHideNewWindow = patch(
     default = false
 ) {
     category("Browser menu")
-    compatibleWith(titaniumCompatibility)
+    compatibleWith(titaniumCompatibility158And159)
     dependsOn(titaniumMenuVisibility)
     execute { selectedMenuIds.addAll(listOf(0x7f01089a, 0x7f01088b)) }
 }
@@ -294,7 +352,7 @@ val titaniumMenuHideDownloads = patch(
     default = false
 ) {
     category("Browser menu")
-    compatibleWith(titaniumCompatibility)
+    compatibleWith(titaniumCompatibility158And159)
     dependsOn(titaniumMenuVisibility)
     execute { selectedMenuIds.addAll(listOf(0x7f010454)) }
 }
@@ -306,7 +364,7 @@ val titaniumMenuHideBookmarks = patch(
     default = false
 ) {
     category("Browser menu")
-    compatibleWith(titaniumCompatibility)
+    compatibleWith(titaniumCompatibility158And159)
     dependsOn(titaniumMenuVisibility)
     execute { selectedMenuIds.addAll(listOf(0x7f0101f4)) }
 }
@@ -318,7 +376,7 @@ val titaniumMenuHideFind = patch(
     default = false
 ) {
     category("Browser menu")
-    compatibleWith(titaniumCompatibility)
+    compatibleWith(titaniumCompatibility158And159)
     dependsOn(titaniumMenuVisibility)
     execute { selectedMenuIds.addAll(listOf(0x7f01055c)) }
 }
@@ -330,7 +388,7 @@ val titaniumMenuHideDesktopSite = patch(
     default = false
 ) {
     category("Browser menu")
-    compatibleWith(titaniumCompatibility)
+    compatibleWith(titaniumCompatibility158And159)
     dependsOn(titaniumMenuVisibility)
     execute { selectedMenuIds.addAll(listOf(0x7f010ab2, 0x7f010ab3)) }
 }
@@ -342,7 +400,7 @@ val titaniumMenuHideDarkTheme = patch(
     default = false
 ) {
     category("Browser menu")
-    compatibleWith(titaniumCompatibility)
+    compatibleWith(titaniumCompatibility158And159)
     dependsOn(titaniumMenuVisibility)
     execute { selectedMenuIds.addAll(listOf(0x7f01014a, 0x7f01014b)) }
 }
@@ -354,7 +412,7 @@ val titaniumMenuHideSettings = patch(
     default = false
 ) {
     category("Browser menu")
-    compatibleWith(titaniumCompatibility)
+    compatibleWith(titaniumCompatibility158And159)
     dependsOn(titaniumMenuVisibility)
     execute { selectedMenuIds.addAll(listOf(0x7f0109f4)) }
 }
@@ -366,7 +424,7 @@ val titaniumMenuHideHome = patch(
     default = false
 ) {
     category("Browser menu")
-    compatibleWith(titaniumCompatibility)
+    compatibleWith(titaniumCompatibility158And159)
     dependsOn(titaniumMenuVisibility)
     execute { selectedMenuIds.addAll(listOf(0x7f010668)) }
 }
@@ -378,7 +436,7 @@ val titaniumMenuHideSiteControls = patch(
     default = false
 ) {
     category("Browser menu")
-    compatibleWith(titaniumCompatibility)
+    compatibleWith(titaniumCompatibility158And159)
     dependsOn(titaniumMenuVisibility)
     execute { selectedMenuIds.addAll(listOf(0x7f0106ca)) }
 }
@@ -390,7 +448,7 @@ val titaniumMenuHideZoom = patch(
     default = false
 ) {
     category("Browser menu")
-    compatibleWith(titaniumCompatibility)
+    compatibleWith(titaniumCompatibility158And159)
     dependsOn(titaniumMenuVisibility)
     execute { selectedMenuIds.addAll(listOf(0x7f01095d)) }
 }
@@ -402,7 +460,7 @@ val titaniumMenuHideInstall = patch(
     default = false
 ) {
     category("Browser menu")
-    compatibleWith(titaniumCompatibility)
+    compatibleWith(titaniumCompatibility158And159)
     dependsOn(titaniumMenuVisibility)
     execute { selectedMenuIds.addAll(listOf(0x7f010e11)) }
 }
@@ -414,7 +472,7 @@ val titaniumMenuHideLens = patch(
     default = false
 ) {
     category("Browser menu")
-    compatibleWith(titaniumCompatibility)
+    compatibleWith(titaniumCompatibility158And159)
     dependsOn(titaniumMenuVisibility)
     execute { selectedMenuIds.addAll(listOf(0x7f010712)) }
 }
@@ -426,7 +484,7 @@ val titaniumMenuHideImageDescriptions = patch(
     default = false
 ) {
     category("Browser menu")
-    compatibleWith(titaniumCompatibility)
+    compatibleWith(titaniumCompatibility158And159)
     dependsOn(titaniumMenuVisibility)
     execute { selectedMenuIds.addAll(listOf(0x7f0105e4)) }
 }
@@ -438,7 +496,7 @@ val titaniumMenuHideListen = patch(
     default = false
 ) {
     category("Browser menu")
-    compatibleWith(titaniumCompatibility)
+    compatibleWith(titaniumCompatibility158And159)
     dependsOn(titaniumMenuVisibility)
     execute { selectedMenuIds.addAll(listOf(0x7f010a7a, 0x7f010728)) }
 }
@@ -450,7 +508,7 @@ val titaniumMenuHideOpenInApp = patch(
     default = false
 ) {
     category("Browser menu")
-    compatibleWith(titaniumCompatibility)
+    compatibleWith(titaniumCompatibility158And159)
     dependsOn(titaniumMenuVisibility)
     execute { selectedMenuIds.addAll(listOf(0x7f0108f4, 0x7f010910)) }
 }
@@ -462,7 +520,7 @@ val titaniumMenuHideTrackPrice = patch(
     default = false
 ) {
     category("Browser menu")
-    compatibleWith(titaniumCompatibility)
+    compatibleWith(titaniumCompatibility158And159)
     dependsOn(titaniumMenuVisibility)
     execute { selectedMenuIds.addAll(listOf(0x7f0104b1, 0x7f010426)) }
 }
@@ -474,7 +532,7 @@ val titaniumMenuHideGemini = patch(
     default = false
 ) {
     category("Browser menu")
-    compatibleWith(titaniumCompatibility)
+    compatibleWith(titaniumCompatibility158And159)
     dependsOn(titaniumMenuVisibility)
     execute { selectedMenuIds.addAll(listOf(0x7f0105f2)) }
 }
@@ -486,7 +544,7 @@ val titaniumMenuHideTtc = patch(
     default = false
 ) {
     category("Browser menu")
-    compatibleWith(titaniumCompatibility)
+    compatibleWith(titaniumCompatibility158And159)
     dependsOn(titaniumMenuVisibility)
     execute { selectedMenuIds.addAll(listOf(0x7f010dfb)) }
 }
@@ -498,7 +556,7 @@ val titaniumMenuHideWindowManagement = patch(
     default = false
 ) {
     category("Browser menu")
-    compatibleWith(titaniumCompatibility)
+    compatibleWith(titaniumCompatibility158And159)
     dependsOn(titaniumMenuVisibility)
     execute { selectedMenuIds.addAll(listOf(0x7f010801, 0x7f010765)) }
 }
@@ -510,7 +568,7 @@ val titaniumMenuHideSelectTabs = patch(
     default = false
 ) {
     category("Browser menu")
-    compatibleWith(titaniumCompatibility)
+    compatibleWith(titaniumCompatibility158And159)
     dependsOn(titaniumMenuVisibility)
     execute { selectedMenuIds.addAll(listOf(0x7f0107c3)) }
 }
@@ -522,7 +580,7 @@ val titaniumMenuHideCloseTabs = patch(
     default = false
 ) {
     category("Browser menu")
-    compatibleWith(titaniumCompatibility)
+    compatibleWith(titaniumCompatibility158And159)
     dependsOn(titaniumMenuVisibility)
     execute { selectedMenuIds.addAll(listOf(0x7f0102cc, 0x7f0102d2)) }
 }
@@ -534,7 +592,7 @@ val titaniumMenuHideSetDefault = patch(
     default = false
 ) {
     category("Browser menu")
-    compatibleWith(titaniumCompatibility)
+    compatibleWith(titaniumCompatibility158And159)
     dependsOn(titaniumMenuVisibility)
     execute { selectedMenuIds.addAll(listOf(0x7f0103d4)) }
 }
@@ -546,7 +604,7 @@ val titaniumMenuHideQuickActions = patch(
     default = false
 ) {
     category("Browser menu")
-    compatibleWith(titaniumCompatibility)
+    compatibleWith(titaniumCompatibility158And159)
     dependsOn(titaniumMenuVisibility)
     execute { selectedMenuIds.addAll(listOf(0x7f010687)) }
 }
@@ -554,22 +612,27 @@ val titaniumMenuHideQuickActions = patch(
 /** Keep the three original, separately validated append-site removals. */
 private fun removeTitaniumLegacyMenuRows(menu: MutableMethod, hideBrowsingData: Boolean,
     hidePasswords: Boolean, hideTranslate: Boolean) {
+    val v159 = isTitanium159()
+    val menuOwner = if (v159) "Larg;" else MENU_OWNER
+    val menuItem = if (v159) "Lzy8;" else MENU_ITEM
+    val menuList = if (v159) "Leo8;" else MENU_LIST
+    val appendName = if (v159) "G" else "E"
     val body = checkNotNull(menu.implementation)
     check(body.registerCount == 35)
     val insns = body.instructions
     val remove = mutableListOf<Int>()
     val producers = buildList {
-        if (hideBrowsingData) add(MenuProducer(MENU_OWNER, "U", emptyList(), 4))
-        if (hideTranslate) add(MenuProducer("La90;", "o", listOf("Z"), 2))
+        if (hideBrowsingData) add(MenuProducer(menuOwner, if (v159) "T" else "U", emptyList(), 4))
+        if (hideTranslate) add(MenuProducer(if (v159) "Lq80;" else "La90;", if (v159) "n" else "o", listOf("Z"), 2))
     }
     for ((owner, name, args, expected) in producers) {
         val producer = Fingerprint(definingClass = owner, name = name,
-            returnType = MENU_ITEM, parameters = args).method
-        val id = if (name == "U") 0x7f010a5f else 0x7f010df9
+            returnType = menuItem, parameters = args).method
+        val id = if (owner == menuOwner) (if (v159) 0x7f010a71 else 0x7f010a5f) else (if (v159) 0x7f010e1c else 0x7f010df9)
         check(checkNotNull(producer.implementation).instructions.any {
             (it as? NarrowLiteralInstruction)?.narrowLiteral == id
         })
-        val calls = menu.polishCalls(owner, name, MENU_ITEM, args)
+        val calls = menu.polishCalls(owner, name, menuItem, args)
         check(calls.size == expected) { "Menu producer changed: $owner/$name" }
         calls.forEach { i ->
             check(i + 2 < insns.size && insns[i + 1].opcode == Opcode.MOVE_RESULT_OBJECT)
@@ -577,23 +640,23 @@ private fun removeTitaniumLegacyMenuRows(menu: MutableMethod, hideBrowsingData: 
             val r = (add as? ReferenceInstruction)?.reference as? MethodReference
             check(add?.opcode == Opcode.INVOKE_VIRTUAL && add.registerCount == 2 &&
                 add.registerD == (insns[i + 1] as OneRegisterInstruction).registerA &&
-                r?.definingClass == MENU_LIST && r.name == "E" &&
+                r?.definingClass == menuList && r.name == appendName &&
                 r.returnType == "V" && r.parameterTypes.map { it.toString() } == listOf("Ljava/lang/Object;"))
             remove.add(i + 2)
         }
     }
     if (hidePasswords) {
-        val parent = insns.indices.single { (insns[it] as? NarrowLiteralInstruction)?.narrowLiteral == 0x7f010986 }
+        val parent = insns.indices.single { (insns[it] as? NarrowLiteralInstruction)?.narrowLiteral == (if (v159) 0x7f010998 else 0x7f010986) }
         val parentAdd = parent + 6
         val add = insns[parentAdd] as? FiveRegisterInstruction
         val ref = (add as? ReferenceInstruction)?.reference as? MethodReference
         val factory = (insns[parent + 3] as? ReferenceInstruction)?.reference as? MethodReference
         val ctor = (insns[parent + 5] as? ReferenceInstruction)?.reference as? MethodReference
-        check(factory?.definingClass == "Lm80;" && factory.name == "i" &&
+        check(factory?.definingClass == (if (v159) "Lc80;" else "Lm80;") && factory.name == (if (v159) "j" else "i") &&
             insns[parent + 4].opcode == Opcode.MOVE_RESULT_OBJECT &&
-            ctor?.definingClass == MENU_ITEM && ctor.name == "<init>" &&
+            ctor?.definingClass == menuItem && ctor.name == "<init>" &&
             add?.opcode == Opcode.INVOKE_VIRTUAL && add.registerCount == 2 &&
-            ref?.definingClass == MENU_LIST && ref.name == "E" && ref.returnType == "V")
+            ref?.definingClass == menuList && ref.name == appendName && ref.returnType == "V")
         remove.add(parentAdd)
     }
 
@@ -610,34 +673,39 @@ private data class MenuProducer(val owner: String, val name: String, val args: L
  * The original list is retained if filtering would leave an empty popup.
  */
 private fun filterTitaniumMenuRows(menu: MutableMethod, ids: Set<Int>) {
+    val v159 = isTitanium159()
+    val menuOwner = if (v159) "Larg;" else MENU_OWNER
+    val menuItem = if (v159) "Lzy8;" else MENU_ITEM
+    val keyType = if (v159) "Lahc;" else "Lygc;"
+    val propertyType = if (v159) "Lwgc;" else "Lugc;"
     val model = "Lorg/chromium/ui/modelutil/PropertyModel;"
     val list = "Ljava/util/ArrayList;"
-    val listOwner = "Lfn8;"
-    val modelList = "Lcy8;"
-    val supplier = "Lz80;"
-    val itemKey = "Li80;"
-    check(classDefBy(MENU_ITEM).fields.any {
+    val listOwner = if (v159) "Leo8;" else "Lfn8;"
+    val modelList = if (v159) "Laz8;" else "Lcy8;"
+    val supplier = if (v159) "Lp80;" else "Lz80;"
+    val itemKey = if (v159) "Ly70;" else "Li80;"
+    check(classDefBy(menuItem).fields.any {
         it.name == "b" && it.type == model && (it.accessFlags and 1) != 0
     })
     check(classDefBy(listOwner).fields.any {
         it.name == "s" && it.type == list && (it.accessFlags and 1) != 0
     })
     check(classDefBy(itemKey).fields.any {
-        it.name == "a" && it.type == "Lygc;" && (it.accessFlags and 9) == 9
+        it.name == "a" && it.type == keyType && (it.accessFlags and 9) == 9
     })
     val keyInit = Fingerprint(definingClass = itemKey, name = "<clinit>",
         returnType = "V", parameters = emptyList(), strings = listOf("MENU_ITEM_ID")).method
     check(checkNotNull(keyInit.implementation).instructions.isNotEmpty())
     val getId = Fingerprint(definingClass = model, name = "e",
-        returnType = "I", parameters = listOf("Lugc;")).method
+        returnType = "I", parameters = listOf(propertyType)).method
     val keys = Fingerprint(definingClass = model, name = "j",
         returnType = list, parameters = emptyList()).method
     check(listOf(getId, keys).all { (it.accessFlags and 1) != 0 })
-    val owner = mutableClassDefBy(MENU_OWNER)
+    val owner = mutableClassDefBy(menuOwner)
     val filterName = "tvgFilterMenuEntries"
     val mainName = "tvgFilterMainMenu"
     check(owner.methods.none { it.name == filterName || it.name == mainName })
-    val filter = MutableMethod(ImmutableMethod(MENU_OWNER, filterName,
+    val filter = MutableMethod(ImmutableMethod(menuOwner, filterName,
         listOf(ImmutableMethodParameter(list, emptySet(), null)), "V",
         0x0009, emptySet(), emptySet(), ImmutableMethodImplementation(10,
             listOf(ImmutableInstruction10x(Opcode.RETURN_VOID)), emptyList(), emptyList())))
@@ -658,18 +726,18 @@ private fun filterTitaniumMenuRows(menu: MutableMethod, ids: Set<Int>) {
         invoke-virtual {p0, v7}, $list->get(I)Ljava/lang/Object;
         move-result-object v3
         add-int/lit8 v7, v7, 0x1
-        instance-of v4, v3, $MENU_ITEM
+        instance-of v4, v3, $menuItem
         if-eqz v4, :keep
-        check-cast v3, $MENU_ITEM
-        iget-object v4, v3, $MENU_ITEM->b:$model
+        check-cast v3, $menuItem
+        iget-object v4, v3, $menuItem->b:$model
         if-eqz v4, :keep
         invoke-virtual {v4}, $model->j()$list
         move-result-object v5
-        sget-object v6, $itemKey->a:Lygc;
+        sget-object v6, $itemKey->a:$keyType
         invoke-virtual {v5, v6}, $list->contains(Ljava/lang/Object;)Z
         move-result v5
         if-eqz v5, :keep
-        invoke-virtual {v4, v6}, $model->e(Lugc;)I
+        invoke-virtual {v4, v6}, $model->e($propertyType)I
         move-result v5
         $tests
         :keep
@@ -691,10 +759,10 @@ private fun filterTitaniumMenuRows(menu: MutableMethod, ids: Set<Int>) {
         if-ge v3, v1, :tail
         invoke-virtual {v0, v3}, $list->get(I)Ljava/lang/Object;
         move-result-object v5
-        instance-of v6, v5, $MENU_ITEM
+        instance-of v6, v5, $menuItem
         if-eqz v6, :regular
-        check-cast v5, $MENU_ITEM
-        iget v5, v5, $MENU_ITEM->a:I
+        check-cast v5, $menuItem
+        iget v5, v5, $menuItem->a:I
         const/4 v6, 0x7
         if-ne v5, v6, :regular
         if-eqz v4, :separator
@@ -722,13 +790,13 @@ private fun filterTitaniumMenuRows(menu: MutableMethod, ids: Set<Int>) {
         return-void
     """.trimIndent())
     check(owner.methods.add(filter))
-    val main = polishHelper(MENU_OWNER, mainName, listOf(modelList), 2)
+    val main = polishHelper(menuOwner, mainName, listOf(modelList), 2)
     main.addInstructionsWithLabels(0, """
         instance-of v0, p0, $listOwner
         if-eqz v0, :done
         check-cast p0, $listOwner
         iget-object v0, p0, $listOwner->s:$list
-        invoke-static {v0}, $MENU_OWNER->$filterName($list)V
+        invoke-static {v0}, $menuOwner->$filterName($list)V
         :done
         return-void
     """.trimIndent())
@@ -742,7 +810,7 @@ private fun filterTitaniumMenuRows(menu: MutableMethod, ids: Set<Int>) {
         // Replace rather than prepend, so existing branch targets cannot
         // bypass the filter. The original object remains in v4.
         body.replaceInstruction(index, BuilderInstruction35c(Opcode.INVOKE_STATIC,
-            1, 4, 0, 0, 0, 0, ImmutableMethodReference(MENU_OWNER, mainName, listOf(modelList), "V")))
+            1, 4, 0, 0, 0, 0, ImmutableMethodReference(menuOwner, mainName, listOf(modelList), "V")))
         menu.addInstructions(index + 1, "return-object v4")
     }
 
@@ -762,7 +830,7 @@ private fun filterTitaniumMenuRows(menu: MutableMethod, ids: Set<Int>) {
         "Titanium static submenu supplier changed"
     }
     sb.replaceInstruction(1, BuilderInstruction35c(Opcode.INVOKE_STATIC,
-        1, 0, 0, 0, 0, 0, ImmutableMethodReference(MENU_OWNER, filterName, listOf(list), "V")))
+        1, 0, 0, 0, 0, 0, ImmutableMethodReference(menuOwner, filterName, listOf(list), "V")))
     staticList.addInstructions(2, "return-object v0")
 }
 

@@ -102,3 +102,5 @@ The former `Titanium: Clean browser menu` and `Titanium: Customize settings` agg
 ### Titanium 159.0.8154.58 ARM64 — initial compatibility
 
 28 local Titanium patches have been migrated using the original 158 and 159 APK DEX comparison: main settings visibility, default browser, IPH, widgets, profile settings, darken website checkbox, persistent browser panels and Java telemetry. Existing 158 compatibility is retained. The remaining Titanium patches still target 158.0.8127.107 only; do not force them on 159. Menu IDs, Speed Dial, localization resources and other layout hooks require separate verification. Build and Android runtime validation pending.
+
+Additional 159 migration: 33 browser-menu visibility/icon patches; all selected menu ID mappings use exact resource names, with audited producer and list-supplier descriptors for both versions. Popup sizing and corner geometry still require verification.
