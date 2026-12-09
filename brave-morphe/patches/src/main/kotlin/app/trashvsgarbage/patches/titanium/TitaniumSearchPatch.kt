@@ -29,7 +29,7 @@ import com.android.tools.smali.dexlib2.immutable.reference.ImmutableMethodRefere
 
 private const val MODEL = "Lorg/chromium/ui/modelutil/PropertyModel;"
 private const val HUB = "Lorg/chromium/chrome/browser/hub/HubToolbarView;"
-private const val SEARCH = "Lw9e;"
+private val SEARCH get() = if (isTitanium159()) "Lrae;" else "Lw9e;"
 private const val VIEW = "Landroid/view/View;"
 
 @Suppress("unused")
@@ -39,7 +39,7 @@ val titaniumHideSearch = patch(
     default = false
 ) {
     category("Tabs")
-    compatibleWith(titaniumCompatibility)
+    compatibleWith(titaniumCompatibility158And159)
     val hideTabs by booleanOption(
         key = "hideTabSearch", default = true, title = "Hide tab search",
         description = "Hide the tab overview search box and button."
@@ -52,21 +52,21 @@ val titaniumHideSearch = patch(
         if (hideTabs == true) {
             val setter = Fingerprint(
                 definingClass = MODEL, name = "o", returnType = "V",
-                parameters = listOf("Lwgc;", "Z")
+                parameters = listOf(if (isTitanium159()) "Lygc;" else "Lwgc;", "Z")
             ).method
             val body = checkNotNull(setter.implementation)
             check(body.registerCount == 6 && (setter.accessFlags and 8) == 0)
-            val properties = classDefBy("Lw97;")
+            val properties = classDefBy(if (isTitanium159()) "Ldb7;" else "Lw97;")
             check(listOf("d", "f").all { name ->
                 properties.fields.any {
-                    it.name == name && it.type == "Lwgc;" && (it.accessFlags and 0x19) == 0x19
+                    it.name == name && it.type == (if (isTitanium159()) "Lygc;" else "Lwgc;") && (it.accessFlags and 0x19) == 0x19
                 }
             })
             // Exact Hub property objects, not arbitrary booleans in PropertyModel.
             setter.addInstructionsWithLabels(0, """
-                sget-object v0, Lw97;->d:Lwgc;
+                sget-object v0, ${if (isTitanium159()) "Ldb7;->d:Lygc;" else "Lw97;->d:Lwgc;"}
                 if-eq p1, v0, :hide
-                sget-object v0, Lw97;->f:Lwgc;
+                sget-object v0, ${if (isTitanium159()) "Ldb7;->f:Lygc;" else "Lw97;->f:Lwgc;"}
                 if-ne p1, v0, :original
                 :hide
                 const/4 p2, 0x0
@@ -82,7 +82,7 @@ val titaniumHideSearch = patch(
             val stores = insns.indices.filter { i ->
                 val field = (insns[i] as? ReferenceInstruction)?.reference as? FieldReference
                 insns[i].opcode == Opcode.IPUT && field?.definingClass == HUB &&
-                    field.name == "u" && field.type == "I"
+                    field.name == (if (isTitanium159()) "v" else "u") && field.type == "I"
             }
             check(stores.size == 1)
             val i = stores.single()
@@ -93,7 +93,7 @@ val titaniumHideSearch = patch(
                 (insns[i - 1] as OneRegisterInstruction).registerA == 1 &&
                 ref?.definingClass == "Landroid/content/res/Resources;" &&
                 ref.name == "getDimensionPixelSize" && ref.returnType == "I" &&
-                (insns[i - 3] as? NarrowLiteralInstruction)?.narrowLiteral == 0x7f080475)
+                (insns[i - 3] as? NarrowLiteralInstruction)?.narrowLiteral == (if (isTitanium159()) 0x7f080485 else 0x7f080475))
             impl.replaceInstruction(i - 2, BuilderInstruction10x(Opcode.NOP))
             impl.replaceInstruction(i - 1, BuilderInstruction11n(Opcode.CONST_4, 1, 0))
             removeTitaniumTabSearchGap()
@@ -116,13 +116,13 @@ val titaniumHideSearch = patch(
             helper.addInstructionsWithLabels(0, """
                 invoke-virtual {p0}, ${VIEW}->getId()I
                 move-result v0
-                const v1, 0x7f010b2d
+                const v1, ${if (isTitanium159()) 0x7f010b48 else 0x7f010b2d}
                 if-eq v0, v1, :hide
-                const v1, 0x7f010b47
+                const v1, ${if (isTitanium159()) 0x7f010b63 else 0x7f010b47}
                 if-eq v0, v1, :hide
-                const v1, 0x7f010b46
+                const v1, ${if (isTitanium159()) 0x7f010b62 else 0x7f010b46}
                 if-eq v0, v1, :hide
-                const v1, 0x7f010b3f
+                const v1, ${if (isTitanium159()) 0x7f010b5b else 0x7f010b3f}
                 if-ne v0, v1, :stock
                 :hide
                 const/16 p1, 0x8
@@ -149,17 +149,17 @@ val titaniumHideSearch = patch(
                     count++
                 }
             }
-            check(count == 10) { "Settings search visibility call count changed: $count" }
+            check(count == (if (isTitanium159()) 11 else 10)) { "Settings search visibility call count changed: $count" }
             collapseTitaniumSettingsSearch()
 
             // Collapse the separately inflated search icon. Keep its original
             // reference for the click listener, not a null return or removed view.
             val init = Fingerprint(
-                definingClass = SEARCH, name = "s", returnType = "V",
+                definingClass = SEARCH, name = if (isTitanium159()) "v" else "s", returnType = "V",
                 parameters = listOf("Landroid/os/Bundle;")
             ).method
             val impl = checkNotNull(init.implementation)
-            check(impl.registerCount == 13)
+            check(impl.registerCount == (if (isTitanium159()) 11 else 13))
             val sites = impl.instructions.indices.filter { i ->
                 val insns = impl.instructions
                 if (i == 0 || i + 1 >= insns.size) false else {
@@ -168,7 +168,7 @@ val titaniumHideSearch = patch(
                     insns[i].opcode == Opcode.INVOKE_VIRTUAL &&
                         call?.definingClass == VIEW && call.name == "requireViewById" &&
                         call.returnType == VIEW && call.parameterTypes.map { p -> p.toString() } == listOf("I") &&
-                        lit?.narrowLiteral == 0x7f010b3f &&
+                        lit?.narrowLiteral == (if (isTitanium159()) 0x7f010b5b else 0x7f010b3f) &&
                         insns[i + 1].opcode == Opcode.MOVE_RESULT_OBJECT &&
                         (insns[i + 1] as OneRegisterInstruction).registerA == 0
                 }
@@ -198,20 +198,20 @@ val titaniumHideSearch = patch(
 
 /** Audited additional consumers of the 56dp search reservation. */
 private fun removeTitaniumTabSearchGap() {
-    val producer = Fingerprint(definingClass = "Lgng;", name = "d",
+    val producer = Fingerprint(definingClass = if (isTitanium159()) "Lpog;" else "Lgng;", name = if (isTitanium159()) "i" else "d",
         parameters = listOf("Z", "Z"), returnType = "V").method
     val code = checkNotNull(producer.implementation)
     check(code.registerCount == 4 && (producer.accessFlags and 8) == 0 &&
         code.instructions.any {
             val f = (it as? ReferenceInstruction)?.reference as? FieldReference
-            it.opcode == Opcode.IPUT_BOOLEAN && f?.definingClass == "Lr2g;" && f.name == "a"
+            it.opcode == Opcode.IPUT_BOOLEAN && f?.definingClass == (if (isTitanium159()) "Lw3g;" else "Lr2g;") && f.name == "a"
         })
     producer.addInstructions(0, "const/4 p1, 0x0")
     // Both list modes and the pinned-tab binder's cached dimension.
     for ((owner, name, args, registers, result) in listOf(
-        GapSite("Ltvf;", "d", List(3) { "Ljava/lang/Object;" }, 6, 2),
-        GapSite("Lamg;", "d", List(3) { "Ljava/lang/Object;" }, 15, 4),
-        GapSite("Lslg;", "q", emptyList(), 56, 0)
+        GapSite(if (isTitanium159()) "Lxwf;" else "Ltvf;", "d", List(3) { "Ljava/lang/Object;" }, 6, 2),
+        GapSite(if (isTitanium159()) "Ljng;" else "Lamg;", "d", List(3) { "Ljava/lang/Object;" }, 15, 4),
+        GapSite(if (isTitanium159()) "Lang;" else "Lslg;", "q", emptyList(), 56, 0)
     )) {
         val target = Fingerprint(definingClass = owner, name = name,
             parameters = args, returnType = "V").method
@@ -222,7 +222,7 @@ private fun removeTitaniumTabSearchGap() {
             if (i == 0 || i + 1 >= insns.size) false else {
                 val r = (insns[i] as? ReferenceInstruction)?.reference as? MethodReference
                 val call = insns[i] as? FiveRegisterInstruction
-                (insns[i - 1] as? NarrowLiteralInstruction)?.narrowLiteral == 0x7f080474 &&
+                (insns[i - 1] as? NarrowLiteralInstruction)?.narrowLiteral == (if (isTitanium159()) 0x7f080484 else 0x7f080474) &&
                     (insns[i - 1] as? OneRegisterInstruction)?.registerA == call?.registerD &&
                     insns[i].opcode == Opcode.INVOKE_VIRTUAL &&
                     call?.registerCount == 2 &&
@@ -240,13 +240,13 @@ private fun removeTitaniumTabSearchGap() {
     }
     // res/cf.xml: Hub content group 0x7f010675 starts with an anonymous
     // Space (height 0x7f08047c). The alternate layout may omit it.
-    val owner = "Lg87;"
+    val owner = if (isTitanium159()) "Ll97;" else "Lg87;"
     val inflater = "Landroid/view/LayoutInflater;"
     val group = "Landroid/view/ViewGroup;"
     val target = Fingerprint(definingClass = owner, name = "d",
         parameters = emptyList(), returnType = "V").method
     val impl = checkNotNull(target.implementation)
-    check(impl.registerCount == 33)
+    check(impl.registerCount == (if (isTitanium159()) 34 else 33))
     val insns = impl.instructions
     val calls = insns.indices.filter { i ->
         val r = (insns[i] as? ReferenceInstruction)?.reference as? MethodReference
@@ -255,11 +255,11 @@ private fun removeTitaniumTabSearchGap() {
             r.returnType == VIEW && r.parameterTypes.map { it.toString() } == listOf("I", group)
     }
     check(calls.size == 1 && insns.any {
-        (it as? NarrowLiteralInstruction)?.narrowLiteral == 0x7f010675
+        (it as? NarrowLiteralInstruction)?.narrowLiteral == (if (isTitanium159()) 0x7f010686 else 0x7f010675)
     })
     val i = calls.single()
     val old = insns[i] as FiveRegisterInstruction
-    check(old.registerCount == 3 && old.registerC == 13 && old.registerD == 7 && old.registerE == 1)
+    check(old.registerCount == 3 && old.registerC == 13 && old.registerD == (if (isTitanium159()) 1 else 7) && old.registerE == (if (isTitanium159()) 0 else 1))
     val name = "tvgInflateCompactHub"
     val args = listOf(inflater, "I", group)
     val clazz = mutableClassDefBy(owner)
@@ -272,7 +272,7 @@ private fun removeTitaniumTabSearchGap() {
         invoke-virtual {p0, p1, p2}, ${inflater}->inflate(I${group})${VIEW}
         move-result-object v0
         if-eqz v0, :done
-        const v1, 0x7f010675
+        const v1, ${if (isTitanium159()) 0x7f010686 else 0x7f010675}
         invoke-virtual {v0, v1}, ${VIEW}->findViewById(I)${VIEW}
         move-result-object v1
         instance-of v2, v1, Landroid/widget/LinearLayout;
@@ -315,11 +315,11 @@ private fun collapseTitaniumSettingsSearch() {
         if-eqz p0, :done
         invoke-virtual {p0}, ${VIEW}->getId()I
         move-result v0
-        const v1, 0x7f010b2d
+        const v1, ${if (isTitanium159()) 0x7f010b48 else 0x7f010b2d}
         if-eq v0, v1, :hide
-        const v1, 0x7f010b47
+        const v1, ${if (isTitanium159()) 0x7f010b63 else 0x7f010b47}
         if-eq v0, v1, :hide
-        const v1, 0x7f010b3f
+        const v1, ${if (isTitanium159()) 0x7f010b5b else 0x7f010b3f}
         if-ne v0, v1, :done
         :hide
         const/16 v0, 0x8
@@ -361,7 +361,7 @@ private fun collapseTitaniumSettingsSearch() {
         return-object p0
     """.trimIndent())
     check(clazz.methods.add(helper))
-    val lookup = Fingerprint(definingClass = SEARCH, name = "k",
+    val lookup = Fingerprint(definingClass = SEARCH, name = if (isTitanium159()) "n" else "k",
         parameters = listOf("I"), returnType = VIEW).method
     val impl = checkNotNull(lookup.implementation)
     val returns = impl.instructions.indices.filter { impl.instructions[it].opcode == Opcode.RETURN_OBJECT }
@@ -383,8 +383,8 @@ private fun collapseTitaniumSettingsSearch() {
         invoke-static {p0}, ${SEARCH}->$name($VIEW)$VIEW
     """.trimIndent())
     check(clazz.methods.add(setter))
-    for ((method, signature) in listOf("D" to listOf(VIEW, "Z"),
-        "L" to listOf(VIEW, "I", "I", "I"))) {
+    for ((method, signature) in listOf((if (isTitanium159()) "J" else "D") to listOf(VIEW, "Z"),
+        (if (isTitanium159()) "T" else "L") to listOf(VIEW, "I", "I", "I"))) {
         val target = Fingerprint(definingClass = SEARCH, name = method,
             parameters = signature, returnType = "V").method
         val body = checkNotNull(target.implementation)
