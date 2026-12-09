@@ -46,6 +46,7 @@ val titaniumStandardNtpOmnibox = patch(
     val hideSearchLogo by booleanOption(key = "hideSearchLogo", default = true,
         title = "Hide search-engine logo", description = "Hide the logo and reclaim its reserved space on the new tab page. Website security indicators and search-engine icons in Settings are retained.", required = true)
     execute {
+        println("[TVG/Titanium] NTP address bar: transparent=${transparentBackground != false}, hideLogo=${hideSearchLogo != false}; settings icons restored")
         restoreTitaniumSearchEngineIcons()
 
         val mode = Fingerprint(

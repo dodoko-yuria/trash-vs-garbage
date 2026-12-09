@@ -79,26 +79,60 @@ val titaniumCompactAppMenu = patch(
         validator = { it != null && it in 0..24 })
     execute {
         val width = maxWidthDp ?: 280
-        if (width == 800 && alignRight == false) return@execute
+        val right = alignRight != false
+        val inset = rightInsetDp ?: 0
+        val v159 = isTitanium159()
+        println("[TVG/Titanium] Compact menu: requested max=${width}dp, alignRight=$right, inset=${inset}dp, target=${if (v159) "159" else "158"}")
+        if (width == 800 && !right) return@execute
         val target = Fingerprint(definingClass = APP_MENU, name = "l",
             parameters = listOf("Landroid/view/ContextThemeWrapper;", VIEW, "Z",
                 "Ljava/lang/Integer;", "Landroid/graphics/Rect;", "Z", "Z"),
             returnType = "V").method
         val body = checkNotNull(target.implementation)
-        check(body.registerCount == if (isTitanium159()) 33 else 30)
+        check(body.registerCount == if (v159) 33 else 30)
         if (width != 800) {
+            // .159 moved the 200dp minimum into v1 and the 800dp maximum
+            // into v3. Both normal and remeasurement calls consume v3.
+            // .158 uses v1 for the maximum and v13 for the minimum.
+            val maxId = if (v159) 0x7f080853 else 0x7f080843
+            val maxRegister = if (v159) 3 else 1
+            val calcOwner = if (v159) "Ljwh;" else "Lwuh;"
             val insns = body.instructions
             val sites = target.menuCalls(RES, "getDimensionPixelSize", "I", listOf("I")).filter { i ->
                 i > 0 && i + 1 < insns.size &&
-                    (insns[i - 1] as? NarrowLiteralInstruction)?.narrowLiteral == (if (isTitanium159()) 0x7f080854 else 0x7f080843) &&
+                    (insns[i - 1] as? NarrowLiteralInstruction)?.narrowLiteral == maxId &&
                     (insns[i - 1] as? OneRegisterInstruction)?.registerA ==
                         (insns[i] as FiveRegisterInstruction).registerD &&
                     insns[i + 1].opcode == Opcode.MOVE_RESULT &&
-                    (insns[i + 1] as OneRegisterInstruction).registerA == 1
+                    (insns[i + 1] as OneRegisterInstruction).registerA == maxRegister
             }
-            check(sites.size == 1 &&
-                target.menuCalls("Landroid/widget/PopupWindow;", "setWidth", "V", listOf("I")).size == 1 &&
-                target.menuCalls(if (isTitanium159()) "Ljwh;" else "Lwuh;", "b", "I", List(5) { "I" }).size == (if (isTitanium159()) 2 else 1))
+            val calculations = target.menuCalls(calcOwner, "b", "I", List(5) { "I" })
+            val widthCalls = target.menuCalls("Landroid/widget/PopupWindow;", "setWidth", "V", listOf("I"))
+            check(sites.size == 1 && widthCalls.size == 1 &&
+                calculations.size == (if (v159) 2 else 1) &&
+                calculations.all { i ->
+                    val call = insns[i] as FiveRegisterInstruction
+                    i > sites.single() && i < widthCalls.single() &&
+                        call.opcode == Opcode.INVOKE_STATIC && call.registerCount == 5 &&
+                        call.registerE == maxRegister &&
+                        call.registerD == (if (v159) 1 else 13)
+                }) {
+                "Titanium menu maximum-width data flow changed: resource=0x${maxId.toString(16)}, lookups=${sites.size}, calculations=${calculations.size}"
+            }
+            // Validate the calculator's argument semantics, not just its name.
+            val calculator = Fingerprint(definingClass = calcOwner, name = "b", returnType = "I",
+                parameters = List(5) { "I" }).method
+            val math = checkNotNull(calculator.implementation)
+            val bounds = calculator.menuCalls("Ljava/lang/Math;", "min", "I", listOf("I", "I"))
+            val minimum = calculator.menuCalls("Ljava/lang/Math;", "max", "I", listOf("I", "I"))
+            check(math.registerCount == 5 && (calculator.accessFlags and 8) != 0 &&
+                bounds.size == 2 && minimum.size == 1 &&
+                (math.instructions[bounds.first()] as FiveRegisterInstruction).let {
+                    it.registerCount == 2 && it.registerC == 2 && it.registerD == 4
+                } &&
+                (math.instructions[minimum.single()] as FiveRegisterInstruction).let {
+                    it.registerCount == 2 && it.registerC == 0 && it.registerD == 1
+                }) { "Titanium menu width calculator semantics changed" }
             val name = "tvgCompactMenuMaxWidth"
             val args = listOf(RES, "I")
             val clazz = mutableClassDefBy(APP_MENU)
@@ -123,8 +157,12 @@ val titaniumCompactAppMenu = patch(
             """.trimIndent())
             check(clazz.methods.add(helper))
             target.replaceMenuCall(sites.single(), ImmutableMethodReference(APP_MENU, name, args, "I"))
+            println("[TVG/Titanium] Compact menu: capped max resource 0x${maxId.toString(16)} in v$maxRegister, ${calculations.size} verified width calculation(s)")
         }
-        if (alignRight != false) alignTitaniumMenuRight(target, rightInsetDp ?: 0)
+        if (right) {
+            alignTitaniumMenuRight(target, inset)
+            println("[TVG/Titanium] Compact menu: right-edge placement hook installed")
+        }
     }
 }
 
@@ -226,6 +264,7 @@ val titaniumRemoveMenuAndToolbarLines = patch(
     val removeWebHairline by booleanOption(key = "removeWebHairline", default = true,
         title = "Remove web-content hairline", description = "Hide the additional divider above webpage content.", required = true)
     execute {
+        println("[TVG/Titanium] Separators: menu=${removeMenuDividers != false}, toolbar=${removeToolbarHairline != false}, web=${removeWebHairline != false}")
         if (removeMenuDividers != false) {
             val append = Fingerprint(definingClass = MENU_FACTORY, name = if (isTitanium159()) "p" else "o",
                 parameters = listOf(if (isTitanium159()) "Laz8;" else "Lcy8;", "I"), returnType = "V").method
@@ -308,6 +347,7 @@ val titaniumHideTabGroups = patch(
     val hideTabSettings by booleanOption(key = "hideTabSettings", default = true,
         title = "Hide Tabs and tab groups entry", description = "Hide the Tabs and tab groups entry on the main Settings screen only. Turn off to keep access to all its original controls.", required = true)
     execute {
+        println("[TVG/Titanium] Tab groups: pane=${hidePaneSwitcher != false}, actions=${hideGroupActions != false}, settings=${hideTabSettings != false}")
         if (hidePaneSwitcher != false) {
             val binderOwner = if (isTitanium159()) "Lra7;" else "Lk97;"
             val binder = Fingerprint(definingClass = binderOwner, name = "d",

@@ -123,6 +123,7 @@ private val titaniumMenuVisibility = patch {
     }
     finalize {
         try {
+            println("[TVG/Titanium] Menu visibility: requested IDs=${selectedMenuIds.joinToString { "0x" + it.toString(16) }}, legacy actions=$selectedLegacyMenuActions (158 canonical IDs)")
             if (selectedMenuIds.isNotEmpty() || selectedLegacyMenuActions.isNotEmpty()) {
                 val v159 = isTitanium159()
                 val menu = Fingerprint(definingClass = if (v159) "Larg;" else MENU_OWNER, name = if (v159) "f" else "g",
@@ -135,6 +136,7 @@ private val titaniumMenuVisibility = patch {
                 if (selectedMenuIds.isNotEmpty()) {
                     val ids = if (v159) selectedMenuIds.map { titanium159MenuIds.getValue(it) }.toSet() else selectedMenuIds
                     filterTitaniumMenuRows(menu, ids)
+                    println("[TVG/Titanium] Menu visibility: installed filter for ${ids.size} target IDs: ${ids.joinToString { "0x" + it.toString(16) }}")
                 }
             }
         } finally {
@@ -186,6 +188,7 @@ val titaniumHideExtensionsMenu = patch(
     val hideOpenExtensionMenu by booleanOption(key = "hideOpenExtensionMenu", default = false,
         title = "Hide Open extensions menu", description = "Hides the Open extensions menu command wherever this audited item ID is used, including the Extensions submenu.", required = true)
     execute {
+        println("[TVG/Titanium] Extensions menu: parent=${hideExtensions != false}, manage=${hideManageExtensions == true}, store=${hideExtensionStore == true}, open=${hideOpenExtensionMenu == true}")
         if (hideExtensions != false) selectedMenuIds.addAll(listOf(0x7f010528))
         if (hideManageExtensions == true) selectedMenuIds.addAll(listOf(0x7f01076a))
         if (hideExtensionStore == true) selectedMenuIds.addAll(listOf(0x7f01052f))
@@ -852,6 +855,7 @@ val titaniumCustomMenuCorners = patch(
     execute {
         val radiusDp = radius ?: 8
         check(radiusDp in 0..24)
+        println("[TVG/Titanium] Menu corners: radius=${radiusDp}dp")
         val popupWindow = "Landroid/widget/PopupWindow;"
         val target = Fingerprint(definingClass = POPUP, name = "l",
             parameters = listOf("Landroid/view/ContextThemeWrapper;", VIEW, "Z",

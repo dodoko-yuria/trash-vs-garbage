@@ -49,6 +49,7 @@ val titaniumHideSearch = patch(
         description = "Hide search controls in the browser settings."
     )
     execute {
+        println("[TVG/Titanium] Hide search: tabs=${hideTabs == true}, settings=${hideSettings == true}")
         if (hideTabs == true) {
             val setter = Fingerprint(
                 definingClass = MODEL, name = "o", returnType = "V",

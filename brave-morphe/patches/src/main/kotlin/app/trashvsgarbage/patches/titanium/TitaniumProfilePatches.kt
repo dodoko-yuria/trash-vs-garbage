@@ -32,7 +32,10 @@ private val titaniumSharedProfileDefaults = patch {
     finalize {
         try {
             val values = titaniumProfileWrites.values.toList().asReversed().flatten().distinct()
-            if (values.isNotEmpty()) applyTitaniumProfileDefaults("tvgSelectedProfileDefaults", values)
+            if (values.isNotEmpty()) {
+                applyTitaniumProfileDefaults("tvgSelectedProfileDefaults", values)
+                println("[TVG/Titanium] Profile defaults: installed ${values.size} static preference write(s); managed and off-the-record checks retained")
+            }
         } finally {
             titaniumProfileWrites.clear()
         }
@@ -272,6 +275,7 @@ internal fun hideTitaniumPreferences(suffix: String, keys: List<String>, mainSet
         Opcode.INVOKE_STATIC, 1, 8, 0, 0, 0, 0,
         ImmutableMethodReference(adapter, name, listOf(PREF), "Z")))
     if (previous == null) target.addInstructions(i + 1, "move-result v9")
+    println("[TVG/Titanium] Settings visibility: filter=$suffix, mainOnly=$mainSettingsOnly, keys=${keys.distinct().joinToString()}")
 }
 
 /** Disable password saving and prefer the existing platform autofill

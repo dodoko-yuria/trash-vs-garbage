@@ -58,6 +58,7 @@ val titaniumImproveSpeedDial = patch(
         val shrinkHorizontal = compactHorizontal != false
         val clearStrip = flatStrip != false
         val clearTiles = flatTiles != false
+        println("[TVG/Titanium] Speed Dial: topReduction=${reduceDp}dp, compactHorizontal=$shrinkHorizontal, flatStrip=$clearStrip, flatTiles=$clearTiles")
         flattenTitaniumSpeedDial(clearStrip, clearTiles)
         if (reduceDp == 0 && !shrinkHorizontal && !clearStrip) return@execute
         val clazz = mutableClassDefBy(NTP)

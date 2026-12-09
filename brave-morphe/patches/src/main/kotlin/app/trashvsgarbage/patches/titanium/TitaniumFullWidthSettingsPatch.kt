@@ -47,6 +47,7 @@ val titaniumFullWidthSettings = patch(
     val flatBackground by booleanOption(key = "flatBackground", default = true,
         title = "Flat settings rows", description = "Remove permanent card fills while retaining ripple feedback.", required = true)
     execute {
+        println("[TVG/Titanium] Settings layout: fullWidth=${fullWidth != false}, flatBackground=${flatBackground != false}")
         if (flatBackground != false) flattenTitaniumSettingsRows()
         if (fullWidth == false) return@execute
         val main = Fingerprint(

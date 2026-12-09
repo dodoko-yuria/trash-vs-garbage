@@ -74,6 +74,7 @@ val titaniumRussianSettings = patch(
             }
         }
         check(formats.keys.containsAll(expectedNames.values)) { "Missing decoded Titanium string entries" }
+        var addedAndroid = 0
         document("res/values-ru/strings.xml").use { xml ->
             val root = xml.documentElement
             val list = xml.getElementsByTagName("string")
@@ -91,6 +92,7 @@ val titaniumRussianSettings = patch(
                 node.setAttribute("name", name)
                 node.textContent = translation.replace("\\", "\\\\").replace("\n", "\\n")
                 root.appendChild(node)
+                addedAndroid++
             }
         }
 
@@ -121,6 +123,7 @@ val titaniumRussianSettings = patch(
             checked.entries.all { (id, bytes) -> bytes.contentEquals(russian.entries.getValue(id)) })
         russianFile.writeBytes(packed)
         localizeTitaniumPreferenceBinding()
+        println("[TVG/Titanium] Russian UI: Android added=$addedAndroid/${androidStrings.size}, PAK translated=${chromiumStrings.size}, PAK entries=${checked.entries.size}; preference fallback installed")
     }
 }
 
