@@ -30,8 +30,11 @@ internal val biliCompatibility = listOf(
     Compatibility(
         name = name,
         packageName = id,
-        apkFileType = ApkFileType.APK,
-        targets = listOf(AppTarget(version = null, isExperimental = true)),
+        apkFileType = if (id == "com.bilibili.app.in") ApkFileType.XAPK else ApkFileType.APK,
+        targets = if (id == "com.bilibili.app.in") listOf(
+            AppTarget(version = "6.10.0", isExperimental = true),
+            AppTarget(version = "6.9.0", isExperimental = true),
+        ) else listOf(AppTarget(version = null, isExperimental = true)),
     )
 }.toTypedArray()
 
