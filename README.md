@@ -83,7 +83,7 @@ To build locally: `python3 brave-morphe/scripts/prepare-kveld.py --output .combi
 
 ## Titanium Browser
 
-Target: original Titanium 158.0.8127.107 ARM64 (`io.github.jqssun.helium`). The earlier 158.0.8127.92 target is replaced, not advertised as compatible with the new fingerprints. The unified bundle retains the existing Kveld universal AMOLED patch; no duplicate Titanium AMOLED implementation. Most Titanium-specific patches are opt-in, do not depend on Brave defaults and do not modify native library contents. The search-spacing and settings-pane hotfixes are included. Static migration compares the DEX method signatures, instruction structures, register layouts and referenced resource IDs in both APKs; runtime compatibility still requires device testing.
+Targets: original Titanium 158.0.8127.107 and 159.0.8154.58 ARM64 (`io.github.jqssun.helium`). The earlier 158.0.8127.92 target is replaced, not advertised as compatible with the new fingerprints. The unified bundle retains the existing Kveld universal AMOLED patch; no duplicate Titanium AMOLED implementation. Most Titanium-specific patches are opt-in, do not depend on Brave defaults and do not modify native library contents. The search-spacing and settings-pane hotfixes are included. Static migration compares the DEX method signatures, instruction structures, register layouts and referenced resource IDs in both APKs; runtime compatibility still requires device testing.
 
 ### Titanium Speed Dial and password manager
 
@@ -99,8 +99,6 @@ The existing opt-in Russian settings translations patch now adds 436 missing And
 
 The former `Titanium: Clean browser menu` and `Titanium: Customize settings` aggregate patches are replaced by individual menu and main-settings visibility patches. Reselect patches in Morphe Manager; previous selections and options are not automatically migrated. Related submenu options remain inside the corresponding parent-menu patch (Extensions, History, Passwords and autofill, Save and share, More tools). Turn off the parent hide option to keep the submenu and select individual child commands. The separate default-browser and tab-group patches remain. All newly exposed patches are opt-in. The shared visibility dependency aggregates selected IDs/keys and applies each filter once; hiding does not disable features or change saved preferences. Nested Settings controls are not targeted. If filtering would leave a menu empty, the existing filter keeps its original entries.
 
-### Titanium 159.0.8154.58 ARM64 — initial compatibility
+### Titanium 159.0.8154.58 ARM64
 
-28 local Titanium patches have been migrated using the original 158 and 159 APK DEX comparison: main settings visibility, default browser, IPH, widgets, profile settings, darken website checkbox, persistent browser panels and Java telemetry. Existing 158 compatibility is retained. The remaining Titanium patches still target 158.0.8127.107 only; do not force them on 159. Menu IDs, Speed Dial, localization resources and other layout hooks require separate verification. Build and Android runtime validation pending.
-
-Additional 159 migration: 33 browser-menu visibility/icon patches; all selected menu ID mappings use exact resource names, with audited producer and list-supplier descriptors for both versions. Popup sizing and corner geometry still require verification.
+All 72 local Titanium patches now declare compatibility with both audited ARM64 versions. Version-specific DEX fingerprints, instruction registers and resource mappings preserve the existing patch names and options. Russian localization on 159 uses 383 Android string and 234 Chromium DataPack mappings verified against the original English resources. Unmatched, removed or already localized entries are not forcibly replaced. Compilation and the existing Obtainium smoke test do not validate patch application or runtime behavior on Titanium; Android testing is still required.

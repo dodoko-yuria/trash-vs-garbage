@@ -7,18 +7,7 @@ import app.morphe.patcher.patch.classDefBy
 
 private const val TITANIUM_PACKAGE = "io.github.jqssun.helium"
 
-internal val titaniumCompatibility = Compatibility(
-    name = "Titanium Browser",
-    packageName = TITANIUM_PACKAGE,
-    apkFileType = ApkFileType.APK,
-    targets = listOf(AppTarget(
-        version = "158.0.8127.107",
-        description = "Statically audited Titanium 158.0.8127.107 ARM64; runtime validation pending"
-    ))
-)
-
-/** Only patches whose complete injection sites have been audited may use
- * this compatibility. Resource-ID-based patches remain on .107 until ported. */
+/** Supported original ARM64 targets for the version-specific Titanium patches. */
 internal val titaniumCompatibility158And159 = Compatibility(
     name = "Titanium Browser",
     packageName = TITANIUM_PACKAGE,
