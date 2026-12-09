@@ -23,7 +23,7 @@ val titaniumHideSettingSearchEngine = patch(
     default = false
 ) {
     category("Settings")
-    compatibleWith(titaniumCompatibility)
+    compatibleWith(titaniumCompatibility158And159)
     dependsOn(titaniumMainSettingsVisibility)
     execute { selectedMainSettingsKeys.add("search_engine") }
 }
@@ -35,7 +35,7 @@ val titaniumHideSettingAddressBar = patch(
     default = false
 ) {
     category("Settings")
-    compatibleWith(titaniumCompatibility)
+    compatibleWith(titaniumCompatibility158And159)
     dependsOn(titaniumMainSettingsVisibility)
     execute { selectedMainSettingsKeys.add("address_bar") }
 }
@@ -47,7 +47,7 @@ val titaniumHideSettingPasswords = patch(
     default = false
 ) {
     category("Settings")
-    compatibleWith(titaniumCompatibility)
+    compatibleWith(titaniumCompatibility158And159)
     dependsOn(titaniumMainSettingsVisibility)
     execute { selectedMainSettingsKeys.add("autofill_and_passwords") }
 }
@@ -59,7 +59,7 @@ val titaniumHideSettingPrivacy = patch(
     default = false
 ) {
     category("Settings")
-    compatibleWith(titaniumCompatibility)
+    compatibleWith(titaniumCompatibility158And159)
     dependsOn(titaniumMainSettingsVisibility)
     execute { selectedMainSettingsKeys.add("privacy") }
 }
@@ -71,7 +71,7 @@ val titaniumHideSettingSafety = patch(
     default = false
 ) {
     category("Settings")
-    compatibleWith(titaniumCompatibility)
+    compatibleWith(titaniumCompatibility158And159)
     dependsOn(titaniumMainSettingsVisibility)
     execute { selectedMainSettingsKeys.add("safety_hub") }
 }
@@ -83,7 +83,7 @@ val titaniumHideSettingStartup = patch(
     default = false
 ) {
     category("Settings")
-    compatibleWith(titaniumCompatibility)
+    compatibleWith(titaniumCompatibility158And159)
     dependsOn(titaniumMainSettingsVisibility)
     execute { selectedMainSettingsKeys.add("on_startup") }
 }
@@ -95,7 +95,7 @@ val titaniumHideSettingHomepage = patch(
     default = false
 ) {
     category("Settings")
-    compatibleWith(titaniumCompatibility)
+    compatibleWith(titaniumCompatibility158And159)
     dependsOn(titaniumMainSettingsVisibility)
     execute { selectedMainSettingsKeys.add("homepage") }
 }
@@ -107,7 +107,7 @@ val titaniumHideSettingNotifications = patch(
     default = false
 ) {
     category("Settings")
-    compatibleWith(titaniumCompatibility)
+    compatibleWith(titaniumCompatibility158And159)
     dependsOn(titaniumMainSettingsVisibility)
     execute { selectedMainSettingsKeys.add("notifications") }
 }
@@ -119,7 +119,7 @@ val titaniumHideSettingAppearance = patch(
     default = false
 ) {
     category("Settings")
-    compatibleWith(titaniumCompatibility)
+    compatibleWith(titaniumCompatibility158And159)
     dependsOn(titaniumMainSettingsVisibility)
     execute { selectedMainSettingsKeys.add("appearance") }
 }
@@ -131,7 +131,7 @@ val titaniumHideSettingAccessibility = patch(
     default = false
 ) {
     category("Settings")
-    compatibleWith(titaniumCompatibility)
+    compatibleWith(titaniumCompatibility158And159)
     dependsOn(titaniumMainSettingsVisibility)
     execute { selectedMainSettingsKeys.add("accessibility") }
 }
@@ -143,7 +143,7 @@ val titaniumHideSettingSiteSettings = patch(
     default = false
 ) {
     category("Settings")
-    compatibleWith(titaniumCompatibility)
+    compatibleWith(titaniumCompatibility158And159)
     dependsOn(titaniumMainSettingsVisibility)
     execute { selectedMainSettingsKeys.add("content_settings") }
 }
@@ -155,7 +155,7 @@ val titaniumHideSettingLanguages = patch(
     default = false
 ) {
     category("Settings")
-    compatibleWith(titaniumCompatibility)
+    compatibleWith(titaniumCompatibility158And159)
     dependsOn(titaniumMainSettingsVisibility)
     execute { selectedMainSettingsKeys.add("languages") }
 }
@@ -167,7 +167,7 @@ val titaniumHideSettingDownloads = patch(
     default = false
 ) {
     category("Settings")
-    compatibleWith(titaniumCompatibility)
+    compatibleWith(titaniumCompatibility158And159)
     dependsOn(titaniumMainSettingsVisibility)
     execute { selectedMainSettingsKeys.add("downloads") }
 }
@@ -179,7 +179,7 @@ val titaniumHideSettingDeveloper = patch(
     default = false
 ) {
     category("Settings")
-    compatibleWith(titaniumCompatibility)
+    compatibleWith(titaniumCompatibility158And159)
     dependsOn(titaniumMainSettingsVisibility)
     execute { selectedMainSettingsKeys.add("developer") }
 }
@@ -191,7 +191,7 @@ val titaniumHideSettingAbout = patch(
     default = false
 ) {
     category("Settings")
-    compatibleWith(titaniumCompatibility)
+    compatibleWith(titaniumCompatibility158And159)
     dependsOn(titaniumMainSettingsVisibility)
     execute { selectedMainSettingsKeys.add("about_chrome") }
 }
@@ -203,7 +203,7 @@ val titaniumHideSettingSignIn = patch(
     default = false
 ) {
     category("Settings")
-    compatibleWith(titaniumCompatibility)
+    compatibleWith(titaniumCompatibility158And159)
     dependsOn(titaniumMainSettingsVisibility)
     execute { selectedMainSettingsKeys.add("sign_in") }
 }
@@ -215,7 +215,7 @@ val titaniumHideSettingGoogleServices = patch(
     default = false
 ) {
     category("Settings")
-    compatibleWith(titaniumCompatibility)
+    compatibleWith(titaniumCompatibility158And159)
     dependsOn(titaniumMainSettingsVisibility)
     execute { selectedMainSettingsKeys.add("google_services") }
 }
@@ -227,7 +227,7 @@ val titaniumHideSettingGemini = patch(
     default = false
 ) {
     category("Settings")
-    compatibleWith(titaniumCompatibility)
+    compatibleWith(titaniumCompatibility158And159)
     dependsOn(titaniumMainSettingsVisibility)
     execute { selectedMainSettingsKeys.add("glic") }
 }
@@ -239,7 +239,7 @@ val titaniumHideSettingPromo = patch(
     default = false
 ) {
     category("Settings")
-    compatibleWith(titaniumCompatibility)
+    compatibleWith(titaniumCompatibility158And159)
     dependsOn(titaniumMainSettingsVisibility)
     execute { selectedMainSettingsKeys.add("settings_promo_card") }
 }

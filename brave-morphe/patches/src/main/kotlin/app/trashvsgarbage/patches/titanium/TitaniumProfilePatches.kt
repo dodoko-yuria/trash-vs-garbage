@@ -25,7 +25,6 @@ private const val PROFILE = "Lorg/chromium/chrome/browser/profiles/Profile;"
 private const val MANAGER = "Lorg/chromium/chrome/browser/profiles/ProfileManager;"
 private const val PREFS = "Lorg/chromium/components/prefs/PrefService;"
 private const val PREF = "Landroidx/preference/Preference;"
-private const val ADAPTER = "Lj7c;"
 
 private val titaniumProfileWrites = linkedMapOf<String, List<Pair<String, Boolean>>>()
 private val titaniumSharedProfileDefaults = patch {
@@ -47,11 +46,11 @@ val titaniumDisableTranslate = patch(
     default = false
 ) {
     category("Privacy and debloat")
-    compatibleWith(titaniumCompatibility)
+    compatibleWith(titaniumCompatibility158And159)
     dependsOn(titaniumSharedProfileDefaults)
     execute {
         val gate = Fingerprint(
-            definingClass = "Leoh;", name = "d", returnType = "Z",
+            definingClass = if (isTitanium159()) "Lmph;" else "Leoh;", name = "d", returnType = "Z",
             parameters = listOf("Lorg/chromium/chrome/browser/tab/Tab;"),
             strings = listOf("translate.enabled")
         ).method
@@ -85,7 +84,7 @@ val titaniumDisableSync = patch(
     default = false
 ) {
     category("Privacy and debloat")
-    compatibleWith(titaniumCompatibility)
+    compatibleWith(titaniumCompatibility158And159)
     dependsOn(titaniumSharedProfileDefaults)
     execute {
         titaniumProfileDefaults("tvgDisableSync", listOf(
@@ -123,7 +122,8 @@ private fun applyTitaniumProfileDefaults(name: String, values: List<Pair<String,
         parameters = emptyList()).method
     check(checkNotNull(otr.implementation).registerCount == 1 &&
         checkNotNull(alive.implementation).registerCount == 5)
-    val getter = Fingerprint(definingClass = "Lo2i;", name = "b", returnType = PREFS,
+    val profileGetter = if (isTitanium159()) "Lj4i;" else "Lo2i;"
+    val getter = Fingerprint(definingClass = profileGetter, name = "b", returnType = PREFS,
         parameters = listOf("Lorg/chromium/content_public/browser/BrowserContextHandle;")).method
     check(checkNotNull(getter.implementation).registerCount == 2 && (getter.accessFlags and 8) != 0)
     val clazz = mutableClassDefBy(MANAGER)
@@ -142,7 +142,7 @@ private fun applyTitaniumProfileDefaults(name: String, values: List<Pair<String,
         invoke-virtual {p0}, ${PROFILE}->h()Z
         move-result v0
         if-eqz v0, :done
-        invoke-static {p0}, Lo2i;->b(Lorg/chromium/content_public/browser/BrowserContextHandle;)${PREFS}
+        invoke-static {p0}, ${profileGetter}->b(Lorg/chromium/content_public/browser/BrowserContextHandle;)${PREFS}
         move-result-object v0
         if-eqz v0, :done
     """.trimIndent()
@@ -179,12 +179,16 @@ private fun applyTitaniumProfileDefaults(name: String, values: List<Pair<String,
  * listeners. The only modified boolean read is the audited adapter read.
  * Chained wrappers let independent future key filters coexist. */
 internal fun hideTitaniumPreferences(suffix: String, keys: List<String>, mainSettingsOnly: Boolean = false) {
+    val v159 = isTitanium159()
+    val adapter = if (v159) "Ll7c;" else "Lj7c;"
+    val group = if (v159) "Lh7c;" else "Lf7c;"
+    val lookupName = if (v159) "k0" else "i0"
     val pref = classDefBy(PREF)
     check(pref.fields.any { it.name == "D" && it.type == "Ljava/lang/String;" && (it.accessFlags and 1) != 0 } &&
         pref.fields.any { it.name == "P" && it.type == "Z" && (it.accessFlags and 1) != 0 })
     val target = Fingerprint(
-        definingClass = ADAPTER, name = "x", returnType = "Ljava/util/ArrayList;",
-        parameters = listOf("Lf7c;")
+        definingClass = adapter, name = if (v159) "z" else "x", returnType = "Ljava/util/ArrayList;",
+        parameters = listOf(group)
     ).method
     val impl = checkNotNull(target.implementation)
     check(impl.registerCount == 15)
@@ -193,7 +197,7 @@ internal fun hideTitaniumPreferences(suffix: String, keys: List<String>, mainSet
         val call = (op as? ReferenceInstruction)?.reference as? MethodReference
         i.takeIf { (op.opcode == Opcode.IGET_BOOLEAN &&
             field?.definingClass == PREF && field.name == "P" && field.type == "Z") ||
-            (op.opcode == Opcode.INVOKE_STATIC && call?.definingClass == ADAPTER &&
+            (op.opcode == Opcode.INVOKE_STATIC && call?.definingClass == adapter &&
                 call.name.startsWith("tvgVisible_") && call.returnType == "Z" &&
                 call.parameterTypes.map { p -> p.toString() } == listOf(PREF)) }
     }
@@ -206,13 +210,13 @@ internal fun hideTitaniumPreferences(suffix: String, keys: List<String>, mainSet
         "iget-boolean v0, p0, ${PREF}->P:Z"
     } else {
         check((old as FiveRegisterInstruction).registerCount == 1 && old.registerC == 8)
-        "invoke-static {p0}, ${ADAPTER}->${previous}(${PREF})Z\nmove-result v0"
+        "invoke-static {p0}, ${adapter}->${previous}(${PREF})Z\nmove-result v0"
     }
     val name = "tvgVisible_$suffix"
-    val clazz = mutableClassDefBy(ADAPTER)
+    val clazz = mutableClassDefBy(adapter)
     check(clazz.methods.none { it.name == name })
     val helper = MutableMethod(ImmutableMethod(
-        ADAPTER, name, listOf(ImmutableMethodParameter(PREF, emptySet(), null)),
+        adapter, name, listOf(ImmutableMethodParameter(PREF, emptySet(), null)),
         "Z", 0x000a, emptySet(), emptySet(),
         ImmutableMethodImplementation(3, listOf(
             com.android.tools.smali.dexlib2.immutable.instruction.ImmutableInstruction11n(Opcode.CONST_4, 0, 0),
@@ -231,19 +235,19 @@ internal fun hideTitaniumPreferences(suffix: String, keys: List<String>, mainSet
     // markers as direct siblings. The parent lookup does not depend on
     // their visibility, and leaves matching keys on other screens alone.
     val scope = if (mainSettingsOnly) {
-        check(pref.fields.any { it.name == "b0" && it.type == "Lf7c;" && (it.accessFlags and 1) != 0 })
-        val lookup = Fingerprint(definingClass = "Lf7c;", name = "i0",
+        check(pref.fields.any { it.name == "b0" && it.type == group && (it.accessFlags and 1) != 0 })
+        val lookup = Fingerprint(definingClass = group, name = lookupName,
             returnType = PREF, parameters = listOf("Ljava/lang/CharSequence;")).method
         check((lookup.accessFlags and 1) != 0)
         """
-            iget-object v1, p0, ${PREF}->b0:Lf7c;
+            iget-object v1, p0, ${PREF}->b0:${group}
             if-eqz v1, :fallback
             const-string v0, "basics_section"
-            invoke-virtual {v1, v0}, Lf7c;->i0(Ljava/lang/CharSequence;)${PREF}
+            invoke-virtual {v1, v0}, ${group}->${lookupName}(Ljava/lang/CharSequence;)${PREF}
             move-result-object v0
             if-eqz v0, :fallback
             const-string v0, "advanced_section"
-            invoke-virtual {v1, v0}, Lf7c;->i0(Ljava/lang/CharSequence;)${PREF}
+            invoke-virtual {v1, v0}, ${group}->${lookupName}(Ljava/lang/CharSequence;)${PREF}
             move-result-object v0
             if-eqz v0, :fallback
         """.trimIndent()
@@ -266,7 +270,7 @@ internal fun hideTitaniumPreferences(suffix: String, keys: List<String>, mainSet
     check(clazz.methods.add(helper))
     impl.replaceInstruction(i, BuilderInstruction35c(
         Opcode.INVOKE_STATIC, 1, 8, 0, 0, 0, 0,
-        ImmutableMethodReference(ADAPTER, name, listOf(PREF), "Z")))
+        ImmutableMethodReference(adapter, name, listOf(PREF), "Z")))
     if (previous == null) target.addInstructions(i + 1, "move-result v9")
 }
 
@@ -280,7 +284,7 @@ val titaniumDisablePasswordManager = patch(
     default = true
 ) {
     category("Privacy and debloat")
-    compatibleWith(titaniumCompatibility)
+    compatibleWith(titaniumCompatibility158And159)
     dependsOn(titaniumSharedProfileDefaults)
     execute {
         val provider = Fingerprint(
@@ -294,7 +298,7 @@ val titaniumDisablePasswordManager = patch(
             (provider.accessFlags and 8) != 0)
         val settings = Fingerprint(
             definingClass = "Lorg/chromium/chrome/browser/autofill/settings/AutofillAndPasswordsFragment;",
-            name = "N1", returnType = "V",
+            name = if (isTitanium159()) "P1" else "N1", returnType = "V",
             parameters = listOf("Ljava/lang/String;", "Landroid/os/Bundle;"),
             strings = listOf("autofill_and_passwords_gpm", "autofill_and_passwords_settings")
         ).method

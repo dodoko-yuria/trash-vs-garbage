@@ -43,10 +43,11 @@ val titaniumHideDefaultBrowser = patch(
     default = false
 ) {
     category("Settings")
-    compatibleWith(titaniumCompatibility)
+    compatibleWith(titaniumCompatibility158And159)
     execute {
+        val v159 = isTitanium159()
         val target = Fingerprint(
-            definingClass = MAIN_SETTINGS, name = "e2", returnType = "V",
+            definingClass = MAIN_SETTINGS, name = if (v159) "g2" else "e2", returnType = "V",
             parameters = emptyList(), strings = listOf("default_browser")
         ).method
         val body = checkNotNull(target.implementation)
@@ -58,9 +59,11 @@ val titaniumHideDefaultBrowser = patch(
                 val call = (insns[i] as? ReferenceInstruction)?.reference as? MethodReference
                 val key = (insns[i + 2] as? ReferenceInstruction)?.reference as? StringReference
                 insns[i - 1].opcode == Opcode.SGET_OBJECT &&
-                    field?.definingClass == "Lsk2;" && field.name == "D0" && field.type == "Lb22;" &&
+                    field?.definingClass == (if (v159) "Llk2;" else "Lsk2;") &&
+                    field.name == (if (v159) "G0" else "D0") &&
+                    field.type == (if (v159) "Ls12;" else "Lb22;") &&
                     insns[i].opcode == Opcode.INVOKE_VIRTUAL &&
-                    call?.definingClass == "Lb22;" && call.name == "b" &&
+                    call?.definingClass == (if (v159) "Ls12;" else "Lb22;") && call.name == "b" &&
                     call.returnType == "Z" && call.parameterTypes.isEmpty() &&
                     (insns[i] as FiveRegisterInstruction).registerCount == 1 &&
                     (insns[i] as FiveRegisterInstruction).registerC == 0 &&
@@ -72,7 +75,7 @@ val titaniumHideDefaultBrowser = patch(
         }
         check(sites.size == 1 && insns.any {
             val r = (it as? ReferenceInstruction)?.reference as? MethodReference
-            r?.definingClass == MAIN_SETTINGS && r.name == "Y1" &&
+            r?.definingClass == MAIN_SETTINGS && r.name == (if (v159) "a2" else "Y1") &&
                 r.returnType == "V" && r.parameterTypes.map { p -> p.toString() } == listOf("Ljava/lang/String;")
         }) { "Default browser preference consumer changed" }
         // The stock false branch removes just this preference by key.
@@ -89,11 +92,12 @@ val titaniumHideEducation = patch(
     default = false
 ) {
     category("Privacy and debloat")
-    compatibleWith(titaniumCompatibility)
+    compatibleWith(titaniumCompatibility158And159)
     execute {
+        val v159 = isTitanium159()
         val trigger = Fingerprint(
-            definingClass = TRACKER, name = "d", returnType = "Z",
-            parameters = listOf("Ljava/lang/String;", "Lgr5;"),
+            definingClass = TRACKER, name = if (v159) "e" else "d", returnType = "Z",
+            parameters = listOf("Ljava/lang/String;", if (v159) "Lcr5;" else "Lgr5;"),
             strings = listOf("InProductHelp.ShouldTriggerHelpUI.")
         ).method
         val would = Fingerprint(
@@ -124,7 +128,7 @@ val titaniumDisableWidgets = patch(
     default = false
 ) {
     category("Privacy and debloat")
-    compatibleWith(titaniumCompatibility)
+    compatibleWith(titaniumCompatibility158And159)
     execute {
         val providers = setOf(
             "org.chromium.chrome.browser.quickactionsearchwidget.QuickActionSearchWidgetProvider\$QuickActionSearchWidgetProviderSearch",

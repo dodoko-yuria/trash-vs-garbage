@@ -20,18 +20,23 @@ val titaniumDisableTelemetry = patch(
     default = false
 ) {
     category("Privacy and debloat")
-    compatibleWith(titaniumCompatibility)
+    compatibleWith(titaniumCompatibility158And159)
     execute {
+        val v159 = isTitanium159()
+        val crashOwner = if (v159) "Lcm9;" else "Ldl9;"
+        val transportOwner = if (v159) "Laa2;" else "Lja2;"
+        val requestOwner = if (v159) "Lba2;" else "Lka2;"
+        val responseOwner = if (v159) "Lca2;" else "Lla2;"
         val key = "Chrome.Privacy.UsageAndCrashReportingPermittedByUser"
         val consent = Fingerprint(
-            definingClass = "Ledc;", name = "c", returnType = "Z",
+            definingClass = if (v159) "Lgdc;" else "Ledc;", name = "c", returnType = "Z",
             parameters = emptyList(), strings = listOf(key)
         ).method
         check(checkNotNull(consent.implementation).registerCount == 3 && (consent.accessFlags and 8) == 0)
         consent.addInstructions(0, "const/4 v0, 0x0\nreturn v0")
 
         val crash = Fingerprint(
-            definingClass = "Ldl9;", name = "a", returnType = "Ljava/lang/Integer;",
+            definingClass = crashOwner, name = "a", returnType = "Ljava/lang/Integer;",
             parameters = emptyList(), strings = listOf(
                 "Minidump upload is not permitted. Marking file as skipped for cleanup to prevent future uploads.",
                 ".skipped"
@@ -48,7 +53,7 @@ val titaniumDisableTelemetry = patch(
         // Reuse the stock non-consent disposition and status 2. This also
         // covers manually forced files, without a false success response.
         crash.addInstructions(0, """
-            iget-object v0, p0, Ldl9;->a:Ljava/io/File;
+            iget-object v0, p0, ${crashOwner}->a:Ljava/io/File;
             const-string v1, ".skipped"
             invoke-static {v0, v1}, Lem3;->i(Ljava/io/File;Ljava/lang/String;)V
             const/4 v0, 0x2
@@ -58,12 +63,12 @@ val titaniumDisableTelemetry = patch(
         """.trimIndent())
 
         val transport = Fingerprint(
-            definingClass = "Lja2;", name = "a", returnType = "Lla2;",
-            parameters = listOf("Lka2;"),
+            definingClass = transportOwner, name = "a", returnType = responseOwner,
+            parameters = listOf(requestOwner),
             strings = listOf("CctTransportBackend", "TRuntime.CctTransportBackend")
         ).method
         val response = Fingerprint(
-            definingClass = "Lla2;", name = "<init>", returnType = "V",
+            definingClass = responseOwner, name = "<init>", returnType = "V",
             parameters = listOf("I", "Ljava/net/URL;", "J", "Ljava/lang/String;")
         ).method
         val code = checkNotNull(transport.implementation)
@@ -78,17 +83,17 @@ val titaniumDisableTelemetry = patch(
         // Match the existing terminal bad-request response. No connection
         // or request body is created; never report successful delivery.
         transport.addInstructions(0, """
-            new-instance v0, Lla2;
+            new-instance v0, ${responseOwner}
             const/16 v1, 0x190
             const/4 v2, 0x0
             const-wide/16 v3, 0x0
             const/4 v5, 0x0
-            invoke-direct/range {v0 .. v5}, Lla2;-><init>(ILjava/net/URL;JLjava/lang/String;)V
+            invoke-direct/range {v0 .. v5}, ${responseOwner}-><init>(ILjava/net/URL;JLjava/lang/String;)V
             return-object v0
         """.trimIndent())
 
         val deliveryMetrics = Fingerprint(
-            definingClass = "Luj9;", name = "a", returnType = "Z", parameters = emptyList(),
+            definingClass = if (v159) "Ltk9;" else "Luj9;", name = "a", returnType = "Z", parameters = emptyList(),
             strings = listOf("delivery_metrics_exported_to_big_query_enabled")
         ).method
         check(checkNotNull(deliveryMetrics.implementation).registerCount == 6 &&
