@@ -7,6 +7,7 @@ Independent Android patch collection compatible with Morphe, derived from Kveld 
 | Brave Browser | 1.100.59 ARM64 | 16 configurable debloat, privacy and UI patches |
 | Titanium Browser | 158.0.8127.107 ARM64 | Local privacy and UI patches (experimental diagnostics excluded) |
 | Obtainium | 1.7.5 (official APK) | Fix white navigation bar (experimental) |
+| Bilibili / Google Play / HD | Experimental; exact APK version unverified | 8 BiliRoamingX-derived patches and partial Russian UI localization |
 | Universal | App-dependent | Optional Kveld patches |
 
 ## Download and use
@@ -24,6 +25,10 @@ importing the combined bundle to avoid duplicate patches.
 The repository is private; access to Releases requires an authorized GitHub
 account. A public remote Morphe source is not assumed to be available.
 Obtainium is an app targeted by this patch set, not an installer for MPP files.
+
+## Bilibili (experimental)
+
+The unified bundle includes eight independent ports from [BiliRoamingX](https://github.com/BiliRoamingX/BiliRoamingX) and an additional Russian localization patch. All nine are opt-in and have Russian names, descriptions and categories. Exact APK builds have not yet been verified; the three package IDs are declared experimental. The localization adds only known static UI labels, preserves Russian resources already present, and is not a full client translation. The original BiliRoamingX settings/integration module, native hooks and protobuf features are not included. See [port status and credits](brave-morphe/BILIBILI.md).
 
 ## Obtainium patch
 
