@@ -24,12 +24,12 @@ import com.android.tools.smali.dexlib2.writer.io.MemoryDataStore
 import com.android.tools.smali.dexlib2.writer.pool.DexPool
 import java.io.ByteArrayInputStream
 
-private const val ADAPTER = "Lisd;"
+private val ADAPTER get() = if (isTitanium159()) "Lysd;" else "Lisd;"
 private const val IMAGE = "Landroid/widget/ImageView;"
 private const val VIEW = "Landroid/view/View;"
 private const val TEXT = "Landroid/widget/TextView;"
 private const val GURL = "Lorg/chromium/url/GURL;"
-private const val LOADER = "Lpc8;"
+private val LOADER get() = if (isTitanium159()) "Lod8;" else "Lpc8;"
 private const val CALLBACK = "Lorg/chromium/components/favicon/LargeIconBridge\$LargeIconCallback;"
 private const val ICON_CALLBACK = "Lapp/trashvsgarbage/titanium/SearchEngineIconCallback;"
 
@@ -43,9 +43,10 @@ internal fun restoreTitaniumSearchEngineIcons() {
     val target = Fingerprint(definingClass = ADAPTER, name = "getView",
         returnType = VIEW, parameters = listOf("I", VIEW, "Landroid/view/ViewGroup;")).method
     val body = checkNotNull(target.implementation)
-    check(body.registerCount == 15 && (target.accessFlags and 8) == 0)
+    val v159 = isTitanium159()
+    check(body.registerCount == (if (v159) 14 else 15) && (target.accessFlags and 8) == 0)
     val insns = body.instructions
-    check(setOf(0x7f01074c, 0x7f010866, 0x7f010e1d, 0x7f0e0387).all { id ->
+    check((if (v159) setOf(0x7f01075e, 0x7f010878, 0x7f010e45, 0x7f0e038b) else setOf(0x7f01074c, 0x7f010866, 0x7f010e1d, 0x7f0e0387)).all { id ->
         insns.any { (it as? NarrowLiteralInstruction)?.narrowLiteral == id }
     }) { "Titanium search-engine row layout changed" }
     val urlCtor = insns.indices.single { i ->
@@ -56,9 +57,9 @@ internal fun restoreTitaniumSearchEngineIcons() {
             r.parameterTypes.map { it.toString() } == listOf("Ljava/lang/String;")
     }
     val ctor = insns[urlCtor] as FiveRegisterInstruction
-    check(ctor.registerCount == 2 && ctor.registerC == 8 && ctor.registerD == 12 &&
+    check(ctor.registerCount == 2 && ctor.registerC == (if (v159) 7 else 8) && ctor.registerD == (if (v159) 10 else 12) &&
         insns[urlCtor + 1].opcode == Opcode.IF_EQZ &&
-        (insns[urlCtor + 1] as OneRegisterInstruction).registerA == 6)
+        (insns[urlCtor + 1] as OneRegisterInstruction).registerA == (if (v159) 4 else 6))
     val hide = insns.indices.single { i ->
         val op = insns[i]
         val r = (op as? ReferenceInstruction)?.reference as? MethodReference
@@ -66,8 +67,8 @@ internal fun restoreTitaniumSearchEngineIcons() {
             r.name == "setVisibility" && r.parameterTypes.map { it.toString() } == listOf("I")
     }
     val hideCall = insns[hide] as FiveRegisterInstruction
-    check(hide > urlCtor && hideCall.registerCount == 2 && hideCall.registerC == 6 &&
-        hideCall.registerD == 7 &&
+    check(hide > urlCtor && hideCall.registerCount == 2 && hideCall.registerC == (if (v159) 4 else 6) &&
+        hideCall.registerD == (if (v159) 6 else 7) &&
         insns[hide + 1].opcode == Opcode.INVOKE_VIRTUAL &&
         ((insns[hide + 1] as ReferenceInstruction).reference as? MethodReference)?.name ==
             "setImportantForAccessibility") { "Titanium logo-hiding block changed" }
@@ -85,7 +86,7 @@ internal fun restoreTitaniumSearchEngineIcons() {
         if-eqz p1, :done
         const/4 v0, 0x0
         invoke-virtual {p1, v0}, $VIEW->setVisibility(I)V
-        const v0, 0x7f090469
+        const v0, ${if (v159) 0x7f09046f else 0x7f090469}
         if-eqz p3, :fallback
         invoke-virtual {p3}, $TEXT->getText()Ljava/lang/CharSequence;
         move-result-object v1
@@ -96,7 +97,7 @@ internal fun restoreTitaniumSearchEngineIcons() {
         invoke-virtual {v2, v1}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
         move-result v1
         if-eqz v1, :fallback
-        const v0, 0x7f090393
+        const v0, ${if (v159) 0x7f090398 else 0x7f090393}
         :fallback
         invoke-virtual {p1, v0}, $IMAGE->setImageResource(I)V
         new-instance v0, $ICON_CALLBACK
@@ -119,10 +120,28 @@ internal fun restoreTitaniumSearchEngineIcons() {
 
     // Keep the stock accessibility and click handling. Skip just the
     // old block that collapsed the logo and rewrote text start margins.
+    // In 159 the compiler reuses p0 for the TemplateUrl and then its URL.
+    // Preserve the adapter across that short, audited straight-line region.
+    val preserve = if (v159) insns.indices.single { i ->
+        val ref = (insns[i] as? ReferenceInstruction)?.reference as? MethodReference
+        ref?.definingClass == ADAPTER && ref.name == "b" &&
+            ref.parameterTypes.map { it.toString() } == listOf("I")
+    } else -1
+    val newUrl = if (v159) insns.indices.single { i ->
+        insns[i].opcode == Opcode.NEW_INSTANCE &&
+            (insns[i] as? ReferenceInstruction)?.reference.toString() == GURL
+    } else -1
+    if (v159) check(preserve < newUrl && newUrl < urlCtor &&
+        (insns[preserve] as FiveRegisterInstruction).registerC == 10 &&
+        (insns[newUrl] as OneRegisterInstruction).registerA == 7)
     target.addInstructionsWithLabels(urlCtor + 1, """
-        invoke-static {p0, v6, v8, v4}, $ADAPTER->$helperName($ADAPTER$IMAGE$GURL$TEXT)V
+        invoke-static {${if (v159) "v6, v4, v7, v11" else "p0, v6, v8, v4"}}, $ADAPTER->$helperName($ADAPTER$IMAGE$GURL$TEXT)V
         goto :after_logo
     """.trimIndent(), ExternalLabel("after_logo", hide + 1))
+    if (v159) {
+        target.addInstructions(newUrl, "move-object v6, v7")
+        target.addInstructions(preserve, "move-object v7, p0")
+    }
 }
 
 

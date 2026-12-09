@@ -18,10 +18,10 @@ import com.android.tools.smali.dexlib2.immutable.ImmutableMethodImplementation
 import com.android.tools.smali.dexlib2.immutable.ImmutableMethodParameter
 import com.android.tools.smali.dexlib2.immutable.instruction.ImmutableInstruction10x
 
-private const val NTP_MANAGER = "Lj5a;"
-private const val NTP = "Lm5a;"
-private const val NTP_COORDINATOR = "Lb6a;"
-private const val DELEGATE = "Lwdh;"
+private val NTP_MANAGER get() = if (isTitanium159()) "Ll6a;" else "Lj5a;"
+private val NTP get() = if (isTitanium159()) "Lo6a;" else "Lm5a;"
+private val NTP_COORDINATOR get() = if (isTitanium159()) "Ld7a;" else "Lb6a;"
+private val DELEGATE get() = if (isTitanium159()) "Lcfh;" else "Lwdh;"
 private const val TOOLBAR = "Lorg/chromium/chrome/browser/toolbar/top/ToolbarPhone;"
 private const val FAKEBOX = "Lorg/chromium/chrome/browser/ntp/search/SearchBoxContainerView;"
 private const val LINEAR_LAYOUT = "Landroid/widget/LinearLayout;"
@@ -39,7 +39,7 @@ val titaniumStandardNtpOmnibox = patch(
     default = false
 ) {
     category("New tab and address bar")
-    compatibleWith(titaniumCompatibility)
+    compatibleWith(titaniumCompatibility158And159)
     extendWith { createTitaniumSearchEngineIconCallbackDex() }
     val transparentBackground by booleanOption(key = "transparentBackground", default = true,
         title = "Transparent address bar", description = "Remove the background of the unfocused address bar on the new tab page.", required = true)
@@ -59,9 +59,9 @@ val titaniumStandardNtpOmnibox = patch(
         }.map { Triple(it.definingClass, it.name, it.type) }
         check(fields == listOf(
             Triple(NTP_MANAGER, "f", NTP),
-            Triple(NTP, "R", "Z"),
+            Triple(NTP, if (isTitanium159()) "P" else "R", "Z"),
             Triple(NTP, "C", "Z"),
-            Triple(NTP, "H", NTP_COORDINATOR),
+            Triple(NTP, if (isTitanium159()) "F" else "H", NTP_COORDINATOR),
             Triple(NTP_COORDINATOR, "Y", "Z")
         )) { "Titanium inline NTP mode changed" }
 
@@ -77,12 +77,12 @@ val titaniumStandardNtpOmnibox = patch(
                 r.name == "c" && r.returnType == "Z" && r.parameterTypes.isEmpty()
         } == 1) { "Titanium NTP delegate changed" }
         val toolbar = Fingerprint(
-            definingClass = TOOLBAR, name = "J0",
+            definingClass = TOOLBAR, name = if (isTitanium159()) "M0" else "J0",
             returnType = "Z", parameters = emptyList()
         ).method
         check(checkNotNull(toolbar.implementation).instructions.count {
             val r = (it as? ReferenceInstruction)?.reference as? MethodReference
-            it.opcode == Opcode.INVOKE_INTERFACE && r?.definingClass == "Lg6a;" &&
+            it.opcode == Opcode.INVOKE_INTERFACE && r?.definingClass == (if (isTitanium159()) "Li7a;" else "Lg6a;") &&
                 r.name == "l" && r.returnType == "Z" && r.parameterTypes.isEmpty()
         } == 1) { "Titanium toolbar NTP consumer changed" }
 
@@ -136,30 +136,30 @@ val titaniumStandardNtpOmnibox = patch(
         if (transparentBackground != false) {
             // B0 computes the location-bar fill color. Only override unfocused
             // new-tab pages (regular and incognito), not arbitrary URLs.
-            val color = Fingerprint(definingClass = TOOLBAR, name = "B0",
+            val color = Fingerprint(definingClass = TOOLBAR, name = if (isTitanium159()) "D0" else "B0",
                 returnType = "I", parameters = listOf("I")).method
             val colorBody = checkNotNull(color.implementation)
             check(colorBody.registerCount == 4 && (color.accessFlags and 8) == 0 &&
                 colorBody.instructions.any {
                     val r = (it as? ReferenceInstruction)?.reference as? MethodReference
-                    r?.definingClass == "Lk1h;" && r.name == "b" && r.returnType == "I"
+                    r?.definingClass == (if (isTitanium159()) "Lo2h;" else "Lk1h;") && r.name == "b" && r.returnType == "I"
                 } &&
                 colorBody.instructions.any {
                     val f = (it as? ReferenceInstruction)?.reference as? FieldReference
-                    f?.definingClass == TOOLBAR && f.name == "W0" && f.type == "I"
+                    f?.definingClass == TOOLBAR && f.name == (if (isTitanium159()) "X0" else "W0") && f.type == "I"
                 }) { "Titanium toolbar fill calculation changed" }
             color.addInstructionsWithLabels(0, """
-                iget-object v0, p0, Lzbh;->u:Lyah;
+                iget-object v0, p0, ${if (isTitanium159()) "Ljdh;->u:Lich;" else "Lzbh;->u:Lyah;"}
                 if-eqz v0, :original
-                invoke-interface {v0}, Lyah;->k()Lorg/chromium/url/GURL;
+                invoke-interface {v0}, ${if (isTitanium159()) "Lich;->i" else "Lyah;->k"}()Lorg/chromium/url/GURL;
                 move-result-object v0
                 if-eqz v0, :original
-                invoke-static {v0}, Lp1i;->l(Lorg/chromium/url/GURL;)Z
+                invoke-static {v0}, ${if (isTitanium159()) "Lj3i;" else "Lp1i;"}->l(Lorg/chromium/url/GURL;)Z
                 move-result v0
                 if-eqz v0, :original
-                iget-object v0, p0, ${TOOLBAR}->S:Lbr8;
+                iget-object v0, p0, ${TOOLBAR}->${if (isTitanium159()) "T:Lzr8;" else "S:Lbr8;"}
                 if-eqz v0, :original
-                iget-object v0, v0, Lbr8;->u:Lorg/chromium/chrome/browser/omnibox/LocationBarLayout;
+                iget-object v0, v0, ${if (isTitanium159()) "Lzr8;" else "Lbr8;"}->u:Lorg/chromium/chrome/browser/omnibox/LocationBarLayout;
                 if-eqz v0, :original
                 invoke-virtual {v0}, Landroid/view/View;->hasFocus()Z
                 move-result v0
@@ -173,28 +173,28 @@ val titaniumStandardNtpOmnibox = patch(
             // Status mediator i() specifically selects the search-engine logo
             // path (both f() and l(int) call it). Leave the ordinary security
             // status branch and site-information action untouched.
-            val logo = Fingerprint(definingClass = "Lb7f;", name = "i",
+            val logo = Fingerprint(definingClass = if (isTitanium159()) "Ly7f;" else "Lb7f;", name = "i",
                 returnType = "Z", parameters = emptyList()).method
             val logoBody = checkNotNull(logo.implementation)
             check(logoBody.registerCount == 4 && (logo.accessFlags and 8) == 0 &&
                 logoBody.instructions.any {
                     val r = (it as? ReferenceInstruction)?.reference as? MethodReference
-                    r?.definingClass == "Lgza;" && r.name == "a" && r.returnType == "Z"
+                    r?.definingClass == (if (isTitanium159()) "Ljza;" else "Lgza;") && r.name == "a" && r.returnType == "Z"
                 })
-            val logoConsumer = Fingerprint(definingClass = "Lb7f;", name = "f",
+            val logoConsumer = Fingerprint(definingClass = if (isTitanium159()) "Ly7f;" else "Lb7f;", name = "f",
                 returnType = "V", parameters = emptyList()).method
             check(checkNotNull(logoConsumer.implementation).instructions.any {
                 val r = (it as? ReferenceInstruction)?.reference as? MethodReference
                 r?.definingClass == "Lorg/chromium/chrome/browser/omnibox/SearchEngineService;" ||
-                    (r?.definingClass == "Le7f;" && r.name == "<init>" &&
+                    (r?.definingClass == (if (isTitanium159()) "Lb8f;" else "Le7f;") && r.name == "<init>" &&
                         r.parameterTypes.map { p -> p.toString() } == listOf("Landroid/graphics/Bitmap;"))
             })
             logo.addInstructionsWithLabels(0, """
-                iget-object v0, p0, Lb7f;->w:Lfr8;
+                iget-object v0, p0, ${if (isTitanium159()) "Ly7f;->w:Lds8;" else "Lb7f;->w:Lfr8;"}
                 if-eqz v0, :original
-                invoke-interface {v0}, Lfr8;->k()Lorg/chromium/url/GURL;
+                invoke-interface {v0}, ${if (isTitanium159()) "Lds8;->i" else "Lfr8;->k"}()Lorg/chromium/url/GURL;
                 move-result-object v0
-                invoke-static {v0}, Lbpa;->a(Lorg/chromium/url/GURL;)Z
+                invoke-static {v0}, ${if (isTitanium159()) "Lyoa;" else "Lbpa;"}->a(Lorg/chromium/url/GURL;)Z
                 move-result v0
                 if-eqz v0, :original
                 const/4 v0, 0x0
@@ -206,31 +206,31 @@ val titaniumStandardNtpOmnibox = patch(
             // The separate q property can reserve 56dp even without a logo.
             // On NTP only, publish false so ConstraintLayout reclaims the
             // full width. On all other pages the original status logic runs.
-            val status = Fingerprint(definingClass = "Lb7f;", name = "n",
+            val status = Fingerprint(definingClass = if (isTitanium159()) "Ly7f;" else "Lb7f;", name = "n",
                 returnType = "V", parameters = emptyList()).method
             val statusBody = checkNotNull(status.implementation)
             check(statusBody.registerCount == 4 && (status.accessFlags and 8) == 0 &&
                 statusBody.instructions.any {
                     val f = (it as? ReferenceInstruction)?.reference as? FieldReference
-                    f?.definingClass == "Lf7f;" && f.name == "f" && f.type == "Lwgc;"
+                    f?.definingClass == (if (isTitanium159()) "Lc8f;" else "Lf7f;") && f.name == "f" && f.type == (if (isTitanium159()) "Lygc;" else "Lwgc;")
                 } && statusBody.instructions.count {
                     val r = (it as? ReferenceInstruction)?.reference as? MethodReference
                     r?.definingClass == "Lorg/chromium/ui/modelutil/PropertyModel;" &&
                         r.name == "o" && r.returnType == "V" &&
-                        r.parameterTypes.map { p -> p.toString() } == listOf("Lwgc;", "Z")
+                        r.parameterTypes.map { p -> p.toString() } == listOf(if (isTitanium159()) "Lygc;" else "Lwgc;", "Z")
                 } == 1) { "Titanium status visibility fingerprint changed" }
             status.addInstructionsWithLabels(0, """
-                iget-object v0, p0, Lb7f;->w:Lfr8;
+                iget-object v0, p0, ${if (isTitanium159()) "Ly7f;->w:Lds8;" else "Lb7f;->w:Lfr8;"}
                 if-eqz v0, :original
-                invoke-interface {v0}, Lfr8;->k()Lorg/chromium/url/GURL;
+                invoke-interface {v0}, ${if (isTitanium159()) "Lds8;->i" else "Lfr8;->k"}()Lorg/chromium/url/GURL;
                 move-result-object v0
-                invoke-static {v0}, Lbpa;->a(Lorg/chromium/url/GURL;)Z
+                invoke-static {v0}, ${if (isTitanium159()) "Lyoa;" else "Lbpa;"}->a(Lorg/chromium/url/GURL;)Z
                 move-result v0
                 if-eqz v0, :original
-                iget-object v0, p0, Lb7f;->r:Lorg/chromium/ui/modelutil/PropertyModel;
-                sget-object v1, Lf7f;->f:Lwgc;
+                iget-object v0, p0, ${if (isTitanium159()) "Ly7f;" else "Lb7f;"}->r:Lorg/chromium/ui/modelutil/PropertyModel;
+                sget-object v1, ${if (isTitanium159()) "Lc8f;->f:Lygc;" else "Lf7f;->f:Lwgc;"}
                 const/4 v2, 0x0
-                invoke-virtual {v0, v1, v2}, Lorg/chromium/ui/modelutil/PropertyModel;->o(Lwgc;Z)V
+                invoke-virtual {v0, v1, v2}, Lorg/chromium/ui/modelutil/PropertyModel;->o(${if (isTitanium159()) "Lygc;" else "Lwgc;"}Z)V
                 return-void
             """.trimIndent(), ExternalLabel("original", 0))
         }

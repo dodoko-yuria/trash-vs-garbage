@@ -42,7 +42,7 @@ val titaniumImproveSpeedDial = patch(
     default = false
 ) {
     category("New tab and address bar")
-    compatibleWith(titaniumCompatibility)
+    compatibleWith(titaniumCompatibility158And159)
     val topReductionDp by intOption(key = "topReductionDp", default = 20,
         values = mapOf("0 dp" to 0, "4 dp" to 4, "8 dp" to 8, "12 dp" to 12, "16 dp" to 16, "20 dp" to 20, "24 dp" to 24, "32 dp" to 32),
         title = "Top spacing reduction", description = "Reduce the original top margin by this amount, clamped to zero.", required = true,
@@ -67,7 +67,7 @@ val titaniumImproveSpeedDial = patch(
         val body = checkNotNull(inflate.implementation)
         check(body.registerCount == 4 && (inflate.accessFlags and 8) == 0)
         val insns = body.instructions
-        check(setOf(0x7f010863, 0x7f0102fb).all { id ->
+        check((if (isTitanium159()) setOf(0x7f010875, 0x7f0102fd) else setOf(0x7f010863, 0x7f0102fb)).all { id ->
             insns.any { (it as? NarrowLiteralInstruction)?.narrowLiteral == id }
         })
         val sites = insns.indices.filter { i ->
@@ -153,20 +153,20 @@ val titaniumImproveSpeedDial = patch(
             }
             check(margins.size == 1 && code.any {
                 val f = (it as? ReferenceInstruction)?.reference as? FieldReference
-                f?.definingClass == "Lqq9;" && f.name == "c" && f.type == VIEW
+                f?.definingClass == (if (isTitanium159()) "Lor9;" else "Lqq9;") && f.name == "c" && f.type == VIEW
             })
             m.replaceInstruction(margins.single() - 1, BuilderInstruction11n(Opcode.CONST_4, 0, 0))
 
             // Keep the measured width calculation and its existing wrap-content
             // fallback; zero just the first/last margin sources (not tile pitch).
-            val spacing = Fingerprint(definingClass = "Lqq9;", name = "c",
+            val spacing = Fingerprint(definingClass = if (isTitanium159()) "Lor9;" else "Lqq9;", name = "c",
                 returnType = "V", parameters = emptyList()).method
             val sm = checkNotNull(spacing.implementation)
             check(sm.registerCount == 7)
             val fields = sm.instructions.mapIndexedNotNull { j, op ->
                 val f = (op as? ReferenceInstruction)?.reference as? FieldReference
                 val r = op as? TwoRegisterInstruction
-                if (op.opcode == Opcode.IGET && f?.definingClass == "Lqq9;" &&
+                if (op.opcode == Opcode.IGET && f?.definingClass == (if (isTitanium159()) "Lor9;" else "Lqq9;") &&
                     f.type == "I" && f.name in setOf("g", "h", "q") &&
                     r?.registerA == 0 && r.registerB == 6) j to f.name else null
             }
@@ -178,6 +178,10 @@ val titaniumImproveSpeedDial = patch(
 
         // Lnq9.a resets the vertical margin to 24 or 32dp. Reduce that
         // particular dimension lookup, rather than editing shared resources.
+        if (isTitanium159()) {
+            reduceTitanium159ShortcutTop(reduceDp)
+            return@execute
+        }
         val owner = "Lnq9;"
         val top = Fingerprint(definingClass = owner, name = "a",
             returnType = "V", parameters = listOf("I")).method
@@ -250,7 +254,7 @@ private fun flattenTitaniumSpeedDial(clearStrip: Boolean, clearTiles: Boolean) {
         strip.addInstructionsWithLabels(0, """
             instance-of v0, p0, Landroid/widget/HorizontalScrollView;
             if-nez v0, :clear
-            const v0, 0x7f010861
+            const v0, ${if (isTitanium159()) 0x7f010873 else 0x7f010861}
             invoke-virtual {p0, v0}, $VIEW->findViewById(I)$VIEW
             move-result-object p0
             instance-of v0, p0, Landroid/widget/HorizontalScrollView;
@@ -274,11 +278,11 @@ private fun flattenTitaniumSpeedDial(clearStrip: Boolean, clearTiles: Boolean) {
     }
     if (!clearTiles) return
 
-    val init = Fingerprint(definingClass = tile, name = "onFinishInflate",
+    val init = Fingerprint(definingClass = tile, name = if (isTitanium159()) "b" else "onFinishInflate",
         returnType = "V", parameters = emptyList()).method
     val ib = checkNotNull(init.implementation)
     check(ib.registerCount == 3 && ib.instructions.any {
-        (it as? NarrowLiteralInstruction)?.narrowLiteral == 0x7f010d77
+        (it as? NarrowLiteralInstruction)?.narrowLiteral == (if (isTitanium159()) 0x7f010d98 else 0x7f010d77)
     })
     val store = ib.instructions.indices.single { i ->
         val op = ib.instructions[i]
@@ -299,13 +303,13 @@ private fun flattenTitaniumSpeedDial(clearStrip: Boolean, clearTiles: Boolean) {
     """.trimIndent())
 
     // The Add tile factory replaces that same decorative circle after inflation.
-    val add = Fingerprint(definingClass = "Li31;", name = "a", returnType = VIEW,
+    val add = Fingerprint(definingClass = if (isTitanium159()) "Lv21;" else "Li31;", name = "a", returnType = VIEW,
         parameters = listOf("Landroid/view/ViewGroup;")).method
     val ab = checkNotNull(add.implementation)
     check(ab.registerCount == 4 && ab.instructions.any {
-        (it as? NarrowLiteralInstruction)?.narrowLiteral == 0x7f010d77
+        (it as? NarrowLiteralInstruction)?.narrowLiteral == (if (isTitanium159()) 0x7f010d98 else 0x7f010d77)
     } && ab.instructions.any {
-        (it as? NarrowLiteralInstruction)?.narrowLiteral == 0x7f090735
+        (it as? NarrowLiteralInstruction)?.narrowLiteral == (if (isTitanium159()) 0x7f09074d else 0x7f090735)
     })
     val addSite = ab.instructions.indices.single { i ->
         val op = ab.instructions[i]
@@ -318,7 +322,7 @@ private fun flattenTitaniumSpeedDial(clearStrip: Boolean, clearTiles: Boolean) {
     // Tile binder installs a two-layer background: layer 0 is stock theme
     // feedback; layer 1 is the ColorDrawable state list with a resting fill.
     // Keep the first layer and discard only that second permanent fill.
-    val owner = "Ljq9;"
+    val owner = if (isTitanium159()) "Lhr9;" else "Ljq9;"
     val binder = Fingerprint(definingClass = owner, name = "d", returnType = "V",
         parameters = List(3) { "Ljava/lang/Object;" }).method
     val bb = checkNotNull(binder.implementation)
@@ -330,7 +334,7 @@ private fun flattenTitaniumSpeedDial(clearStrip: Boolean, clearTiles: Boolean) {
             r.name == "setBackground" && r.parameterTypes.map { it.toString() } == listOf(drawable)
     }
     val prev = (bb.instructions[site - 2] as? ReferenceInstruction)?.reference as? MethodReference
-    check(prev?.definingClass == "Lnoa;" && prev.name == "e" &&
+    check(prev?.definingClass == (if (isTitanium159()) "Lioa;" else "Lnoa;") && prev.name == (if (isTitanium159()) "g" else "e") &&
         prev.returnType == "Landroid/graphics/drawable/LayerDrawable;" &&
         bb.instructions[site - 1].opcode == Opcode.MOVE_RESULT_OBJECT)
     val clazz = mutableClassDefBy(owner)
@@ -367,4 +371,56 @@ private fun flattenTitaniumSpeedDial(clearStrip: Boolean, clearTiles: Boolean) {
     check(old.registerCount == 2 && old.registerC == 7 && old.registerD == 5)
     bb.replaceInstruction(site, BuilderInstruction35c(Opcode.INVOKE_STATIC, 2,
         old.registerC, old.registerD, 0, 0, 0, ImmutableMethodReference(owner, name, args, "V")))
+}
+
+/** 159 computes the final margin by combining two resource dimensions.
+ * Reduce the final integer before the audited MarginLayoutParams write,
+ * rather than changing either dimension globally or truncating the sum. */
+private fun reduceTitanium159ShortcutTop(reduceDp: Int) {
+    val owner = "Llr9;"
+    val target = Fingerprint(definingClass = owner, name = "a", returnType = "V",
+        parameters = listOf("I")).method
+    val body = checkNotNull(target.implementation)
+    check(body.registerCount == 7)
+    val insns = body.instructions
+    check(setOf(0x7f080974, 0x7f080975, 0x7f0809aa, 0x7f0809ab).all { id ->
+        insns.any { (it as? NarrowLiteralInstruction)?.narrowLiteral == id }
+    })
+    val site = insns.indices.single { i ->
+        val op = insns[i]
+        val field = (op as? ReferenceInstruction)?.reference as? FieldReference
+        op.opcode == Opcode.IPUT && field?.definingClass == MARGINS && field.name == "topMargin"
+    }
+    val store = insns[site] as TwoRegisterInstruction
+    check(store.registerA == 6 && store.registerB == 2 &&
+        insns[site - 1].opcode == Opcode.ADD_INT_2ADDR)
+    val name = "tvgReduceShortcutTop"
+    val args = listOf(VIEW, "I")
+    val clazz = mutableClassDefBy(owner)
+    check(clazz.methods.none { it.name == name })
+    val helper = MutableMethod(ImmutableMethod(owner, name,
+        args.map { ImmutableMethodParameter(it, emptySet(), null) }, "I",
+        0x000a, emptySet(), emptySet(), ImmutableMethodImplementation(4,
+            listOf(ImmutableInstruction11x(Opcode.RETURN, 3)), emptyList(), emptyList())))
+    helper.addInstructions(0, """
+        invoke-virtual {p0}, $VIEW->getResources()$RES
+        move-result-object v0
+        invoke-virtual {v0}, $RES->getDisplayMetrics()Landroid/util/DisplayMetrics;
+        move-result-object v0
+        iget v0, v0, Landroid/util/DisplayMetrics;->density:F
+        const v1, ${reduceDp.toFloat().toRawBits()}
+        mul-float v0, v0, v1
+        invoke-static {v0}, Ljava/lang/Math;->round(F)I
+        move-result v0
+        sub-int/2addr p1, v0
+        const/4 v0, 0x0
+        invoke-static {p1, v0}, Ljava/lang/Math;->max(II)I
+        move-result p1
+        return p1
+    """.trimIndent())
+    check(clazz.methods.add(helper))
+    target.addInstructions(site, """
+        invoke-static {v1, v6}, $owner->$name(${VIEW}I)I
+        move-result v6
+    """.trimIndent())
 }
