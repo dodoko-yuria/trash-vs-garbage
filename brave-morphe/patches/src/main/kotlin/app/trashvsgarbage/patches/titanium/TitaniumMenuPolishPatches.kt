@@ -300,7 +300,7 @@ val titaniumHideTabGroups = patch(
     default = false
 ) {
     category("Tabs")
-    compatibleWith(titaniumCompatibility)
+    compatibleWith(titaniumCompatibility158And159)
     val hidePaneSwitcher by booleanOption(key = "hidePaneSwitcher", default = true,
         title = "Hide pane switcher", description = "Remove the central selector in the tab overview and its reserved container space. The regular tab-overview button remains; the selector’s private-tab switching shortcut is also removed.", required = true)
     val hideGroupActions by booleanOption(key = "hideGroupActions", default = true,
@@ -309,7 +309,7 @@ val titaniumHideTabGroups = patch(
         title = "Hide Tabs and tab groups entry", description = "Hide the Tabs and tab groups entry on the main Settings screen only. Turn off to keep access to all its original controls.", required = true)
     execute {
         if (hidePaneSwitcher != false) {
-            val binderOwner = "Lk97;"
+            val binderOwner = if (isTitanium159()) "Lra7;" else "Lk97;"
             val binder = Fingerprint(definingClass = binderOwner, name = "d",
                 parameters = List(3) { "Ljava/lang/Object;" }, returnType = "V").method
             val body = checkNotNull(binder.implementation)
@@ -320,7 +320,7 @@ val titaniumHideTabGroups = patch(
                     val load = insns[i - 1]
                     val f = (load as? ReferenceInstruction)?.reference as? FieldReference
                     load.opcode == Opcode.IGET_OBJECT && f?.definingClass == HUB &&
-                        f.name == "v" && f.type == "Lcom/google/android/material/tabs/TabLayout;" &&
+                        f.name == (if (isTitanium159()) "w" else "v") && f.type == "Lcom/google/android/material/tabs/TabLayout;" &&
                         (load as TwoRegisterInstruction).registerA == (insns[i] as FiveRegisterInstruction).registerC
                 }
             }
@@ -343,7 +343,7 @@ val titaniumHideTabGroups = patch(
                 check-cast v0, Landroid/view/View;
                 invoke-virtual {v0}, ${VIEW}->getId()I
                 move-result v1
-                const v0, 0x7f01096e
+                const v0, ${if (isTitanium159()) 0x7f010980 else 0x7f01096e}
                 if-ne v1, v0, :done
                 invoke-virtual {p0}, ${VIEW}->getParent()Landroid/view/ViewParent;
                 move-result-object v0
@@ -358,16 +358,16 @@ val titaniumHideTabGroups = patch(
         }
 
         if (hideGroupActions != false) {
-            val main = Fingerprint(definingClass = "Lspg;", name = "g",
-                parameters = emptyList(), returnType = "Lcy8;").method
+            val main = Fingerprint(definingClass = if (isTitanium159()) "Larg;" else "Lspg;", name = if (isTitanium159()) "f" else "g",
+                parameters = emptyList(), returnType = if (isTitanium159()) "Laz8;" else "Lcy8;").method
             check(checkNotNull(main.implementation).registerCount == 35)
-            suppressGroupRows(main, listOf(0x7f010cd2, 0x7f01088e))
+            suppressGroupRows(main, if (isTitanium159()) listOf(0x7f010cf2, 0x7f0108a0) else listOf(0x7f010cd2, 0x7f01088e))
             // MainSettings.e2 looks up the exact "tabs" preference. Keep its
             // object for stock callbacks but omit it from the visible list.
-            for (owner in listOf("Lfrf;", "Lwyb;")) {
+            for (owner in if (isTitanium159()) listOf("Ljsf;", "Lzyb;") else listOf("Lfrf;", "Lwyb;")) {
                 val context = Fingerprint(definingClass = owner, name = "h",
-                    parameters = listOf("Lcy8;", "Ljava/lang/Object;"), returnType = "V").method
-                suppressGroupRows(context, listOf(0x7f0100c4, 0x7f0100c6), sharedAppend = owner == "Lwyb;")
+                    parameters = listOf(if (isTitanium159()) "Laz8;" else "Lcy8;", "Ljava/lang/Object;"), returnType = "V").method
+                suppressGroupRows(context, listOf(0x7f0100c4, 0x7f0100c6), sharedAppend = owner == "Lwyb;" || owner == "Lzyb;")
             }
         }
         if (hideTabSettings != false) hideTitaniumPreferences("tabGroups", listOf("tabs"), mainSettingsOnly = true)
@@ -380,7 +380,7 @@ val titaniumHideTabGroups = patch(
 private fun suppressGroupRows(target: MutableMethod, ids: List<Int>, sharedAppend: Boolean = false) {
     val body = checkNotNull(target.implementation)
     val insns = body.instructions
-    val adds = target.menuCalls("Lfn8;", "E", "V", listOf("Ljava/lang/Object;"))
+    val adds = target.menuCalls(if (isTitanium159()) "Leo8;" else "Lfn8;", if (isTitanium159()) "G" else "E", "V", listOf("Ljava/lang/Object;"))
     val sites = ids.map { id ->
         val matches = insns.indices.filter { (insns[it] as? NarrowLiteralInstruction)?.narrowLiteral == id }
         check(matches.size == 1) { "Group item ID changed: ${target.definingClass} / $id" }
@@ -389,8 +389,8 @@ private fun suppressGroupRows(target: MutableMethod, ids: List<Int>, sharedAppen
             ?: error("Group item append changed: ${target.definingClass} / $id")
         check(insns.subList(start + 1, add).any {
             val r = (it as? ReferenceInstruction)?.reference as? MethodReference
-            r?.definingClass == "Lby8;" && r.name == "<init>" ||
-                r?.definingClass == "Lbm8;" && r.name == "a" && r.returnType == "Lby8;"
+            r?.definingClass == (if (isTitanium159()) "Lzy8;" else "Lby8;") && r.name == "<init>" ||
+                r?.definingClass == (if (isTitanium159()) "Lbn8;" else "Lbm8;") && r.name == "a" && r.returnType == (if (isTitanium159()) "Lzy8;" else "Lby8;")
         }) { "Group row construction changed" }
         add
     }

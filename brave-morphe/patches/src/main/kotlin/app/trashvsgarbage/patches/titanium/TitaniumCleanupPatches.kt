@@ -156,11 +156,11 @@ val titaniumDisableSettingsTransitions = patch(
     default = false
 ) {
     category("Settings")
-    compatibleWith(titaniumCompatibility)
+    compatibleWith(titaniumCompatibility158And159)
     execute {
         val target = Fingerprint(
-            definingClass = SETTINGS, name = "q1", returnType = "V",
-            parameters = listOf("Lk01;", "Lua6;")
+            definingClass = SETTINGS, name = if (isTitanium159()) "r1" else "q1", returnType = "V",
+            parameters = listOf(if (isTitanium159()) "Lc01;" else "Lk01;", "Lua6;")
         ).method
         val body = checkNotNull(target.implementation)
         check(body.registerCount == 4 && (target.accessFlags and 8) != 0)
@@ -173,7 +173,7 @@ val titaniumDisableSettingsTransitions = patch(
             val store = insns[i + 1] as? TwoRegisterInstruction ?: return@mapIndexedNotNull null
             val field = (store as? ReferenceInstruction)?.reference as? FieldReference
             if ((op as OneRegisterInstruction).registerA == 3 && store.opcode == Opcode.IPUT &&
-                store.registerA == 3 && store.registerB == 2 && field?.definingClass == "Lk01;" &&
+                store.registerA == 3 && store.registerB == 2 && field?.definingClass == (if (isTitanium159()) "Lc01;" else "Lk01;") &&
                 field.type == "I" && field.name in setOf("b", "c", "d", "e")) i to field.name else null
         }
         check(sites.size == 8 && sites.groupingBy { it.second }.eachCount() ==
@@ -234,7 +234,7 @@ val titaniumHideSettingsHelp = patch(
 /** Keep the original OverScroller invocation and callbacks, changing only
  * its duration when its parent is the settings-specific sliding pane. */
 private fun disableTitaniumSettingsPaneMotion() {
-    val owner = "Lfbi;"
+    val owner = if (isTitanium159()) "Lzci;" else "Lfbi;"
     val target = Fingerprint(definingClass = owner, name = "k",
         returnType = "Z", parameters = List(4) { "I" }).method
     val body = checkNotNull(target.implementation)
@@ -265,10 +265,10 @@ private fun disableTitaniumSettingsPaneMotion() {
         0x000a, emptySet(), emptySet(), ImmutableMethodImplementation(4,
             listOf(ImmutableInstruction11x(Opcode.RETURN, 3)), emptyList(), emptyList())))
     helper.addInstructionsWithLabels(0, """
-        iget-object v0, p0, Lfbi;->v:Landroid/view/ViewGroup;
-        instance-of v1, v0, Lgte;
+        iget-object v0, p0, ${owner}->v:Landroid/view/ViewGroup;
+        instance-of v1, v0, ${if (isTitanium159()) "Lbue;" else "Lgte;"}
         if-eqz v1, :original
-        const v1, 0x7f0109f1
+        const v1, ${if (isTitanium159()) 0x7f010a03 else 0x7f0109f1}
         invoke-virtual {v0, v1}, Landroid/view/View;->findViewById(I)Landroid/view/View;
         move-result-object v0
         if-eqz v0, :original
@@ -279,7 +279,7 @@ private fun disableTitaniumSettingsPaneMotion() {
     check(clazz.methods.add(helper))
     // v0 remains the original receiver and v6 the fifth integer argument.
     target.addInstructions(i, """
-        invoke-static {v0, v6}, Lfbi;->tvgSettingsSettleDuration(Lfbi;I)I
+        invoke-static {v0, v6}, ${owner}->tvgSettingsSettleDuration(${owner}I)I
         move-result v6
     """.trimIndent())
 }
@@ -288,13 +288,14 @@ private fun disableTitaniumSettingsPaneMotion() {
  * new fragment is committed before the settings detail pane is revealed.
  * Do not reorder transactions in other uses of the generic header class. */
 private fun synchronizeTitaniumSettingsHeader() {
-    val owner = "Ln7c;"
-    val tx = "Lk01;"
-    val pane = "Lgte;"
+    val v159 = isTitanium159()
+    val owner = if (v159) "Lp7c;" else "Ln7c;"
+    val tx = if (v159) "Lc01;" else "Lk01;"
+    val pane = if (v159) "Lbue;" else "Lgte;"
     val manager = "Lec6;"
     val host = "Lya6;"
-    val target = Fingerprint(definingClass = owner, name = "x", returnType = "Z",
-        parameters = listOf("Lc7c;", "Landroidx/preference/Preference;")).method
+    val target = Fingerprint(definingClass = owner, name = if (v159) "w" else "x", returnType = "Z",
+        parameters = listOf(if (v159) "Le7c;" else "Lc7c;", "Landroidx/preference/Preference;")).method
     val body = checkNotNull(target.implementation)
     check(body.registerCount == 10)
     val insns = body.instructions
@@ -313,10 +314,10 @@ private fun synchronizeTitaniumSettingsHeader() {
     val open = insns[i] as FiveRegisterInstruction
     val commit = insns[j] as FiveRegisterInstruction
     check(j == i + 1 && open.registerCount == 1 && open.registerC == 7 &&
-        commit.registerCount == 1 && commit.registerC == 0 &&
+        commit.registerCount == 1 && commit.registerC == (if (v159) 9 else 0) &&
         replacements.first() < i && replacements.last() > j &&
-        insns.any { (it as? NarrowLiteralInstruction)?.narrowLiteral == 0x7f0109f3 } &&
-        insns.any { (it as? NarrowLiteralInstruction)?.narrowLiteral == 0x7f0109f1 })
+        insns.any { (it as? NarrowLiteralInstruction)?.narrowLiteral == (if (v159) 0x7f010a05 else 0x7f0109f3) } &&
+        insns.any { (it as? NarrowLiteralInstruction)?.narrowLiteral == (if (v159) 0x7f010a03 else 0x7f0109f1) })
     val fade = insns.indices.filter { k ->
         val op = insns[k]
         op.opcode == Opcode.CONST_16 &&
@@ -351,12 +352,12 @@ private fun synchronizeTitaniumSettingsHeader() {
         0x000a, emptySet(), emptySet(), ImmutableMethodImplementation(6,
             listOf(ImmutableInstruction10x(Opcode.RETURN_VOID)), emptyList(), emptyList())))
     helper.addInstructionsWithLabels(0, """
-        const v0, 0x7f0109f1
+        const v0, ${if (v159) 0x7f010a03 else 0x7f0109f1}
         invoke-virtual {p1, v0}, Landroid/view/View;->findViewById(I)Landroid/view/View;
         move-result-object v0
         if-eqz v0, :stock
-        invoke-virtual {p0}, Lk01;->f()V
-        iget-object v0, p0, Lk01;->r:Lec6;
+        invoke-virtual {p0}, ${tx}->f()V
+        iget-object v0, p0, ${tx}->r:Lec6;
         if-eqz v0, :open
         iget-boolean v1, v0, Lec6;->b:Z
         if-nez v1, :open
@@ -364,7 +365,7 @@ private fun synchronizeTitaniumSettingsHeader() {
         if-eqz v1, :open
         iget-boolean v2, v0, Lec6;->K:Z
         if-nez v2, :open
-        iget-object v2, v0, Lec6;->h:Lk01;
+        iget-object v2, v0, Lec6;->h:${tx}
         if-nez v2, :open
         invoke-virtual {v0}, Lec6;->T()Z
         move-result v2
@@ -378,16 +379,16 @@ private fun synchronizeTitaniumSettingsHeader() {
         if-ne v1, v2, :open
         invoke-virtual {v0}, Lec6;->F()V
         :open
-        invoke-virtual {p1}, Lgte;->n()V
+        invoke-virtual {p1}, ${pane}->n()V
         return-void
         :stock
-        invoke-virtual {p1}, Lgte;->n()V
-        invoke-virtual {p0}, Lk01;->f()V
+        invoke-virtual {p1}, ${pane}->n()V
+        invoke-virtual {p0}, ${tx}->f()V
         return-void
     """.trimIndent())
     check(clazz.methods.add(helper))
     body.replaceInstruction(fade.single(), BuilderInstruction11n(Opcode.CONST_4, 1, 0))
     body.replaceInstruction(i, BuilderInstruction10x(Opcode.NOP))
     body.replaceInstruction(j, BuilderInstruction35c(Opcode.INVOKE_STATIC,
-        2, 0, 7, 0, 0, 0, ImmutableMethodReference(owner, name, args, "V")))
+        2, commit.registerC, 7, 0, 0, 0, ImmutableMethodReference(owner, name, args, "V")))
 }
