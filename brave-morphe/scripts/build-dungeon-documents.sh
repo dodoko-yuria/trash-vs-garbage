@@ -12,7 +12,11 @@ tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
 mkdir -p "$tmp/classes" "$tmp/dex" "$project/patches/src/main/resources"
 javac -source 8 -target 8 -bootclasspath "$jar" -d "$tmp/classes" \
-  "$project/dungeon-squad/DungeonDocumentsProvider.java"
+  "$project/dungeon-squad/DungeonDocumentsProvider.java" \
+  "$project/dungeon-squad/LocalizationDictionary.java" \
+  "$project/dungeon-squad/DungeonLocalization.java" \
+  "$project/dungeon-squad/NativeLocalizationBridge.java" \
+  "$project/dungeon-squad/DungeonStartupProvider.java"
 mapfile -t classes < <(find "$tmp/classes" -name '*.class')
 "$d8" --min-api 23 --lib "$jar" --output "$tmp/dex" "${classes[@]}"
 test -s "$tmp/dex/classes.dex"

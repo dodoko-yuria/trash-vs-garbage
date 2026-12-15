@@ -60,3 +60,11 @@ The Morphe adapter is not compiled against the real patcher in this environment.
 ## Sixth language (experimental implementation)
 
 The native bridge now includes menu.hpp. It clones the stock EN button only after all translation and menu hooks are installed, reuses the game's existing VerticalLayoutGroup and language change/refresh handler, and stores the Russian overlay selection independently. The original five buttons are unchanged. Android NDK linkage and device verification remain pending. The startup/packaging path is still separate work; do not describe the current code as a ready-to-install Russian patch.
+
+## Experimental end-to-end Morphe integration
+
+The opt-in patch "Dungeon Squad: Russian language" depends on the SAF and Cyrillic patches, verifies the exact original IL2CPP binaries, copies ru.json plus the native libraries for both ABIs, and registers a private startup provider. The provider starts the worker only for unityplayer.UnityActivity and waits at most 30 seconds for libil2cpp. Language selection uses the Unity popup, not a second Android launcher. No licensing, purchase or security components are altered.
+
+To prepare a test MPP, stage the combined project as usual, then run scripts/build-dungeon-documents.sh (now includes all extension Java classes), and scripts/build-dungeon-localization.sh with ANDROID_NDK_HOME, SHADOWHOOK_AAR, SHADOWHOOK_SHA256 and SHADOWHOOK_LICENSE set. Use the ShadowHook 2.0.1 AAR from Maven Central (com.bytedance.android:shadowhook:2.0.1) and the corresponding MIT license. The native script validates input digest, header version, architecture and dictionary size, and generates the resource payload. Then build :patches:buildAndroid. The existing CI has deliberately not been changed to automatically fetch and build the untested native dependency yet; without that resource payload the Russian patch refuses to apply. Do not select the Russian patch in a bundle that was built without this step.
+
+Full Android SDK/D8/NDK build, Morphe integration and live-device tests remain outstanding. The new startup and menu code has not been executed on Android. No workflow was started as part of this change.
