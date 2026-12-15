@@ -13,3 +13,12 @@ The SAF root "Dungeon Squad — Mods" provides writable files in the application
 The sixth language is not implemented yet: it requires validation of the native language enum, selection handlers, serialized language arrays and TMP fallback assets on both ABIs. Do not append a sixth serialized field blindly: IL2CPP field layouts are fixed. The extractor reads the original table without changing it. No original APK or native binaries are committed.
 
 Game runtime validation is pending. Re-signing may require a separate installation and can affect vendor licensing; this project does not modify licensing logic.
+
+## Russian translation draft
+
+`localization/ru.json` contains 392 UI entries (all nonempty English UI entries; the source UI/count is empty and deliberately omitted). This is translation data, not a working sixth-language patch. The original five language columns are unchanged. The draft uses the English source with a project glossary; Korean and in-game layout review are pending.
+
+Validate using an extracted source JSON (category/key -> object containing en):
+`python3 brave-morphe/dungeon-squad/localization/validate.py strings.json brave-morphe/dungeon-squad/localization/ru.json`
+
+No original game strings or assets are included in this translation data.
