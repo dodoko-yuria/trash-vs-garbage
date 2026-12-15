@@ -69,7 +69,30 @@ jobs:
         run: |
           set -euo pipefail
           sdk="${ANDROID_HOME:-${ANDROID_SDK_ROOT:?Android SDK required}}"
-          sdkmanager --install "ndk;23.2.8568313" "cmake;4.1.2"
+          ndk="$sdk/ndk/23.2.8568313"
+          cmake="$sdk/cmake/4.1.2/bin/cmake"
+          packages=()
+          [[ -f "$ndk/build/cmake/android.toolchain.cmake" ]] || packages+=("ndk;23.2.8568313")
+          [[ -x "$cmake" ]] || packages+=("cmake;4.1.2")
+          if (( ${#packages[@]} )); then
+            manager="$sdk/cmdline-tools/latest/bin/sdkmanager"
+            if [[ ! -x "$manager" ]]; then
+              manager="$(find "$sdk/cmdline-tools" -maxdepth 3 -type f -name sdkmanager -executable -print 2>/dev/null | sort -V | tail -n 1 || true)"
+            fi
+            if [[ ! -x "$manager" ]]; then
+              manager="$(command -v sdkmanager || true)"
+            fi
+            if [[ ! -x "$manager" && -x "$sdk/tools/bin/sdkmanager" ]]; then
+              manager="$sdk/tools/bin/sdkmanager"
+            fi
+            [[ -x "$manager" ]] || { echo "::error::Android SDK command-line tools missing in $sdk"; exit 1; }
+            echo "Using SDK manager: $manager"
+            "$manager" --sdk_root="$sdk" --install "${packages[@]}"
+          fi
+          test -f "$ndk/build/cmake/android.toolchain.cmake"
+          test -x "$cmake"
+          "$cmake" --version
+          grep "^Pkg.Revision" "$ndk/source.properties"
           echo "ANDROID_NDK_HOME=$sdk/ndk/23.2.8568313" >> "$GITHUB_ENV"
           echo "CMAKE_BIN=$sdk/cmake/4.1.2/bin/cmake" >> "$GITHUB_ENV"
           echo "SHADOWHOOK_SOURCE=$GITHUB_WORKSPACE/.shadowhook" >> "$GITHUB_ENV"
