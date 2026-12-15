@@ -25,7 +25,7 @@ No original game strings or assets are included in this translation data.
 
 ## Runtime localization foundation (not yet connected to the game)
 
-`LocalizationDictionary.java` provides immutable key-based snapshots. The built-in dictionary must match the pinned SHA-256 signatures of the 4,064 non-empty source keys and formatting tokens. `DungeonLocalization.java` prepares an independent Russian preference, the expected APK asset `assets/tvg-dungeon-squad/ru.json`, and optional partial overrides from `files/tvg-dungeon-squad/Localization/ru.json` exposed by SAF. Overrides are validated as a whole; invalid files fall back to the built-in dictionary with a diagnostic. Lookup is memory-only and returns null for missing keys or disabled Russian mode. These classes are not yet wired into Morphe/Unity and do not install a native hook. The asset must be installed by the future runtime patch.
+`LocalizationDictionary.java` provides immutable key-based snapshots. The built-in dictionary must match the pinned SHA-256 signatures of the 4,064 non-empty source keys and formatting tokens. `DungeonLocalization.java` prepares an independent Russian preference, the expected APK asset `assets/tvg-dungeon-squad/ru.json`, and optional partial overrides from `files/tvg-dungeon-squad/Localization/ru.json` exposed by SAF. Overrides are validated as a whole; invalid files fall back to the built-in dictionary with a diagnostic. Lookup is memory-only and returns null for missing keys or disabled Russian mode. These classes are not yet wired into Morphe/Unity startup. The explicit native bridge below is not called automatically. The asset must be installed by the future runtime patch.
 
 Reproduce source extraction and run dictionary tests using the original APK (Python 3 with `lz4`, JDK 8+ with `--release` support, e.g. JDK 21):
 
@@ -36,3 +36,12 @@ bash brave-morphe/dungeon-squad/tests/test-localization.sh original.apk
 ```
 
 The extraction test does not commit English game data. See `native-targets.md` for verified metadata targets and unresolved ABI/font work. No changes to the game language enum, original Unity assets, or save format are made yet.
+
+
+## Experimental native overlay
+
+Native source in native/bridge.cpp provides the two verified GetString proxies for ARM64/ARMv7. NativeLocalizationBridge verifies the exact original metadata and both IL2CPP library SHA-256 hashes from the full APK before loading the overlay. The native installer checks executable segment bounds and 16-byte entry fingerprints before requesting hooks. All lookups use an immutable UTF-16 snapshot; disabled mode and unknown keys retain the original behavior. A partial installation stays disabled for the lifetime of the process rather than removing active trampolines.
+
+The backend is ShadowHook 2.0.1 (https://github.com/bytedance/android-inline-hook, MIT license), to be provided externally. No third-party binaries are committed. Build separately with the Android NDK CMake toolchain for each supported ABI, ANDROID_PLATFORM=android-23, ANDROID_STL=c++_static, SHADOWHOOK_INCLUDE_DIR pointing to the release header directory and SHADOWHOOK_LIBRARY pointing to that ABI's libshadowhook.so. Package both shared libraries only after validating their runtime and license requirements.
+
+Host lookup test: bash tests/test-native-lookup.sh (from this directory). Full Android/NDK linking, actual hook behavior, complete overload coverage, Unity menu, font fallback and Morphe startup/packaging still require validation. DungeonLocalization.installNative(context) is an explicit worker-thread entry point: 0 installed, 1 target library not loaded, negative refusal. Do not call it from an unverified startup path or enable Russian before testing glyph support.

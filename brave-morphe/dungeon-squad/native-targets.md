@@ -29,7 +29,7 @@ Global namespace type TableDataMgr (type definition 687) contains dataStrings, f
 | get_settingLanguage | 0x0600454b | none | 21763 |
 | ChangeLanguage | 0x0600455f | 21763 | 23013 |
 
-The two string-like arguments of GetString 0x06004588 are a promising lookup candidate, but their semantics, call coverage, formatter order and method pointers have not yet been established. Do not select overloads by arity alone. Resolve exact parameter types/tokens and confirm actual category/key flow before installing a hook. PopupLanguage contains OnClickEN, OnClickKR, OnClickJA, OnClickSC and OnClickTC. FontMgr exposes FontConvert. No sixth option or enum value has been verified.
+Static disassembly establishes that GetString 0x06004588 and 0x06004541 are static string-table lookups. The former accepts category/key and returns the original key on lookup failure; the latter also writes a one-byte success flag. Full coverage and formatter ordering still require runtime tests. Do not select overloads by arity alone. Resolve exact parameter types/tokens and confirm actual category/key flow before installing a hook. PopupLanguage contains OnClickEN, OnClickKR, OnClickJA, OnClickSC and OnClickTC. FontMgr exposes FontConvert. No sixth option or enum value has been verified.
 
 ## Cyrillic
 
@@ -42,3 +42,19 @@ The embedded source font cmaps were inspected with fontTools. BestTen-DOT, NotoS
 - Install hooks only on validated ABI and version. Confirm IL2CPP thread affinity and managed allocation requirements.
 - Add a sixth menu entry and refresh path only after the actual callback and serialized prefab structure are understood.
 - No protection, licensing or purchase logic is modified. No original APK or extracted game binary is included.
+
+
+## Verified native addresses (RVA, not absolute addresses)
+
+Recovered from the Assembly-CSharp.dll code-generation module by reading ELF relative relocations and indexing method pointers by metadata token RID minus one. Both methods have static flags 0x0096. ARMv7 targets use ARM instructions, not Thumb.
+
+| Token | ARM64 RVA | ARMv7 RVA |
+| --- | --- | --- |
+| 0x06004588 | 0x1ce0c84 | 0x1c84348 |
+| 0x06004541 | 0x1ce2298 | 0x1c86078 |
+
+The 16-byte prologues are pinned in native/bridge.cpp. ARM64 branch decoding located 4,416 direct branches/calls to the two-string method and 21 to the three-argument method. These are static instruction references, not a runtime coverage measurement. An ARM64 caller at 0xd10e00 passes the literal UI as the first argument (metadata literal 8300); the common key builder uses a hyphen literal (797). The native overlay instead uses the original category/key dictionary separator and folds ASCII case after verifying no collisions among all 4,064 keys. Trailing spaces are preserved.
+
+The two-argument method is called with an additional IL2CPP method-info argument. The three-argument method takes a pointer to a one-byte success flag followed by method info. Its caller at 0x1ce2220 consumes that flag. Unknown/disabled lookups delegate to the original method. No claim is made that every remaining overload reaches these two methods.
+
+The native bridge is experimental and not automatically installed. Native allocation is performed using the game's own il2cpp_string_new_utf16 export on the original managed caller thread. There is no JNI call or file access during text lookup.

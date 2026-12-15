@@ -58,6 +58,8 @@ public final class LocalizationDictionary {
         return new LocalizationDictionary(builtin, Collections.unmodifiableMap(merged));
     }
 
+    Map<String, String> snapshot() { return entries; }
+
     /** Null explicitly means use the game's original result. */
     public String lookup(String category, String key) {
         if (category == null || key == null) return null;

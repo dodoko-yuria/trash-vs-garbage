@@ -18,9 +18,9 @@ import java.util.HashMap;
 import java.util.Map;
 
 /**
- * Android-side localization state, for a future IL2CPP bridge.
+ * Android-side localization state and explicit IL2CPP bridge entry point.
  * Reload and preference writes must be called on a worker thread.
- * This class does not install a native hook or modify the original locale.
+ * Only installNative explicitly installs hooks; original locale storage is untouched.
  */
 public final class DungeonLocalization {
     private static final String TAG = "DungeonLocalization";
@@ -48,6 +48,7 @@ public final class DungeonLocalization {
             base = LocalizationDictionary.create(readTable(stream));
         } catch (IOException | RuntimeException error) {
             state = new State(null, false);
+            NativeLocalizationBridge.setEnabled(false);
             Log.e(TAG, "Built-in localization unavailable", error);
             return "Built-in localization unavailable: " + error.getClass().getSimpleName();
         }
@@ -69,6 +70,8 @@ public final class DungeonLocalization {
             diagnostic = "External localization rejected: " + error.getClass().getSimpleName();
         }
         state = new State(selected, preferences(context).getBoolean(ENABLED, false));
+        if (!NativeLocalizationBridge.refresh(selected, state.enabled))
+            return "Native dictionary publication failed";
         return diagnostic;
     }
 
@@ -77,7 +80,14 @@ public final class DungeonLocalization {
         if (enabled && current.dictionary == null) return false;
         if (!preferences(context).edit().putBoolean(ENABLED, enabled).commit()) return false;
         state = new State(current.dictionary, enabled);
+        NativeLocalizationBridge.setEnabled(enabled);
         return true;
+    }
+
+    /** Worker-thread only; caller must wait for Unity library readiness and handle failure. */
+    public static synchronized int installNative(Context context) {
+        State current = state;
+        return NativeLocalizationBridge.install(context, current.dictionary, current.enabled);
     }
 
     public static boolean isRussianEnabled() { return state.enabled; }
