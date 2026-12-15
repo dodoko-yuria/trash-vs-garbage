@@ -89,7 +89,7 @@ internal object DungeonFontBundle {
         return result
     }
 
-    fun patch(input: ByteArray): ByteArray {
+    fun patch(input: ByteArray, translations: Map<String, String>? = null): ByteArray {
         require(input.size == ORIGINAL_SIZE && sha(input) == ORIGINAL_SHA) { "Unsupported Dungeon Squad Unity bundle (expected exact 1.08.12 input)" }
         val header = ByteBuffer.wrap(input)
         require(header.cstring() == "UnityFS" && header.int == 8)
@@ -115,40 +115,67 @@ internal object DungeonFontBundle {
         val shared = nodes.single { it.name == "sharedassets0.assets" }
         val resources = nodes.single { it.name == "resources.assets" }
         require(shared.offset == 1467192 && shared.size == 75078672 && resources.offset == 149306576)
-        val fontFlag = shared.offset + BEST_TEN_OFFSET + MULTI_ATLAS
-        val fontIndex = blocks.indexOfFirst { fontFlag in it.offset until it.offset + it.size }
-        val first = blocks.indexOfFirst { resources.offset in it.offset until it.offset + it.size }
-        val last = blocks.indexOfFirst { resources.offset + resources.size - 1 in it.offset until it.offset + it.size }
-        require(fontIndex in 0 until first && first >= 0 && last >= first)
-        fun decode(block: Block) = decodeLz4(input, block.input, block.packed, block.size)
-        val font = decode(blocks[fontIndex]); val flagOffset = fontFlag - blocks[fontIndex].offset
-        require(font[flagOffset] == 0.toByte()); font[flagOffset] = 1
-        val start = blocks[first].offset
-        val region = ByteArray(blocks[last].offset + blocks[last].size - start)
-        for (i in first..last) decode(blocks[i]).copyInto(region, blocks[i].offset - start)
-        val resourceStart = resources.offset - start
-        val changed = patchSettings(region.copyOfRange(resourceStart, resourceStart + resources.size))
-        val grown = ByteArray(region.size + GROWTH)
-        region.copyInto(grown, 0, 0, resourceStart)
-        changed.copyInto(grown, resourceStart)
-        region.copyInto(grown, resourceStart + changed.size, resourceStart + resources.size, region.size)
-        val pieces = ArrayList<Piece>(blocks.size + 1)
-        for ((i, block) in blocks.withIndex()) when {
-            i == fontIndex -> pieces.add(Piece(font, 0, font.size, font.size, 0))
-            i == first -> {
-                var pos = 0
-                while (pos < grown.size) { val n = minOf(BLOCK_SIZE, grown.size - pos); pieces.add(Piece(grown, pos, n, n, 0)); pos += n }
+        data class Edit(val offset: Int, val size: Int, val bytes: ByteArray)
+        fun blockAt(position: Int) = blocks.indexOfFirst { position in it.offset until it.offset + it.size }.also { require(it >= 0) }
+        fun read(start: Int, count: Int): ByteArray {
+            require(count > 0 && start >= 0 && start <= offset - count)
+            val result = ByteArray(count)
+            for (i in blockAt(start)..blockAt(start + count - 1)) {
+                val block = blocks[i]
+                val plain = decodeLz4(input, block.input, block.packed, block.size)
+                val from = maxOf(start, block.offset); val to = minOf(start + count, block.offset + block.size)
+                plain.copyInto(result, from - start, from - block.offset, to - block.offset)
             }
-            i in first..last -> Unit
-            else -> pieces.add(Piece(input, block.input, block.packed, block.size, block.flags))
+            return result
+        }
+        val fontFlag = shared.offset + BEST_TEN_OFFSET + MULTI_ATLAS
+        require(read(fontFlag, 1)[0] == 0.toByte())
+        val edits = mutableListOf(Edit(fontFlag, 1, byteArrayOf(1)),
+            Edit(resources.offset, resources.size, patchSettings(read(resources.offset, resources.size))))
+        if (translations != null) {
+            for (edit in DungeonEnglishTable.edits({ start, count -> read(shared.offset + start, count) }, translations)) {
+                edits.add(Edit(shared.offset + edit.offset, edit.size, edit.bytes))
+            }
+        }
+        edits.sortBy { it.offset }
+        require(edits.zipWithNext().all { (a,b) -> a.offset + a.size <= b.offset })
+        val pieces = ArrayList<Piece>(blocks.size + 8)
+        var index = 0; var ei = 0
+        while (index < blocks.size) {
+            if (ei >= edits.size || blockAt(edits[ei].offset) > index) {
+                val block = blocks[index++]
+                pieces.add(Piece(input, block.input, block.packed, block.size, block.flags))
+                continue
+            }
+            val start = blocks[index].offset
+            var last = blockAt(edits[ei].offset + edits[ei].size - 1)
+            var endEdit = ei + 1
+            while (endEdit < edits.size && blockAt(edits[endEdit].offset) <= last) {
+                last = maxOf(last, blockAt(edits[endEdit].offset + edits[endEdit].size - 1)); endEdit++
+            }
+            val end = blocks[last].offset + blocks[last].size
+            val region = read(start, end - start)
+            val out = ByteArrayOutputStream(region.size + edits.subList(ei,endEdit).sumOf { it.bytes.size - it.size }.coerceAtLeast(0))
+            var previous = start
+            while (ei < endEdit) {
+                val edit = edits[ei++]
+                out.write(region, previous - start, edit.offset - previous)
+                out.write(edit.bytes)
+                previous = edit.offset + edit.size
+            }
+            out.write(region, previous - start, end - previous)
+            val grown = out.toByteArray()
+            var pos = 0
+            while (pos < grown.size) { val n = minOf(BLOCK_SIZE, grown.size - pos); pieces.add(Piece(grown, pos, n, n, 0)); pos += n }
+            index = last + 1
         }
         val directory = ByteArrayOutputStream().also { bytes -> DataOutputStream(bytes).use { out ->
             out.write(hash); out.writeInt(pieces.size)
             for (p in pieces) { out.writeInt(p.size); out.writeInt(p.packed); out.writeShort(p.flags) }
             out.writeInt(nodes.size)
             for (node in nodes) {
-                out.writeLong(node.offset.toLong() + if (node.offset > resources.offset) GROWTH else 0)
-                out.writeLong(node.size.toLong() + if (node.name == resources.name) GROWTH else 0)
+                out.writeLong(node.offset.toLong() + edits.filter { it.offset < node.offset }.sumOf { it.bytes.size - it.size })
+                out.writeLong(node.size.toLong() + edits.filter { it.offset in node.offset until node.offset + node.size }.sumOf { it.bytes.size - it.size })
                 out.writeInt(node.flags); out.cstring(node.name)
             }
         } }.toByteArray()

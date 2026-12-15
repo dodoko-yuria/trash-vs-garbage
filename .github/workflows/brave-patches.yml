@@ -56,54 +56,13 @@ jobs:
         shell: bash
         run: bash .combined/brave-morphe/scripts/build-dungeon-documents.sh
 
-      - name: Checkout pinned ShadowHook 2.0.1
-        uses: actions/checkout@v4
-        with:
-          repository: bytedance/android-inline-hook
-          ref: 854c775c2c3676e57a0f383597ebf420b5204161
-          path: .shadowhook
-          persist-credentials: false
-
-      - name: Install pinned Dungeon Squad native toolchain
-        shell: bash
-        run: |
-          set -euo pipefail
-          sdk="${ANDROID_HOME:-${ANDROID_SDK_ROOT:?Android SDK required}}"
-          ndk="$sdk/ndk/23.2.8568313"
-          cmake="$sdk/cmake/4.1.2/bin/cmake"
-          packages=()
-          [[ -f "$ndk/build/cmake/android.toolchain.cmake" ]] || packages+=("ndk;23.2.8568313")
-          [[ -x "$cmake" ]] || packages+=("cmake;4.1.2")
-          if (( ${#packages[@]} )); then
-            manager="$sdk/cmdline-tools/latest/bin/sdkmanager"
-            if [[ ! -x "$manager" ]]; then
-              manager="$(find "$sdk/cmdline-tools" -maxdepth 3 -type f -name sdkmanager -executable -print 2>/dev/null | sort -V | tail -n 1 || true)"
-            fi
-            if [[ ! -x "$manager" ]]; then
-              manager="$(command -v sdkmanager || true)"
-            fi
-            if [[ ! -x "$manager" && -x "$sdk/tools/bin/sdkmanager" ]]; then
-              manager="$sdk/tools/bin/sdkmanager"
-            fi
-            [[ -x "$manager" ]] || { echo "::error::Android SDK command-line tools missing in $sdk"; exit 1; }
-            echo "Using SDK manager: $manager"
-            "$manager" --sdk_root="$sdk" --install "${packages[@]}"
-          fi
-          test -f "$ndk/build/cmake/android.toolchain.cmake"
-          test -x "$cmake"
-          "$cmake" --version
-          grep "^Pkg.Revision" "$ndk/source.properties"
-          echo "ANDROID_NDK_HOME=$sdk/ndk/23.2.8568313" >> "$GITHUB_ENV"
-          echo "CMAKE_BIN=$sdk/cmake/4.1.2/bin/cmake" >> "$GITHUB_ENV"
-          echo "SHADOWHOOK_SOURCE=$GITHUB_WORKSPACE/.shadowhook" >> "$GITHUB_ENV"
-
-      - name: Test and build Dungeon Squad native payload
+      - name: Validate and stage Dungeon Squad Russian dictionary
         shell: bash
         run: |
           set -euo pipefail
           bash .combined/brave-morphe/dungeon-squad/tests/test-dictionary.sh
-          bash .combined/brave-morphe/dungeon-squad/tests/test-native-lookup.sh
-          bash .combined/brave-morphe/scripts/build-dungeon-localization.sh
+          mkdir -p .combined/brave-morphe/patches/src/main/resources/tvg-dungeon-squad
+          cp .combined/brave-morphe/dungeon-squad/localization/ru.json .combined/brave-morphe/patches/src/main/resources/tvg-dungeon-squad/ru.json
 
       - name: Build unified MPP
         shell: bash
@@ -132,7 +91,7 @@ jobs:
           meta = {
               "version": v,
               "created_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
-              "description": "Trash Vs Garbage — Kveld 2.12.1 Brave and universal subset; local Brave 1.100.59 ARM64, Titanium 158.0.8127.107 / 159.0.8154.58 ARM64 and Obtainium 1.7.5 patches; experimental Bilibili Google Play 6.10.0 (9220200) targets and partial Russian UI localization; experimental Dungeon Squad 1.08.12 Russian language (ARM64/ARMv7).",
+              "description": "Trash Vs Garbage — Kveld 2.12.1 Brave and universal subset; local Brave 1.100.59 ARM64, Titanium 158.0.8127.107 / 159.0.8154.58 ARM64 and Obtainium 1.7.5 patches; experimental Bilibili Google Play 6.10.0 (9220200) targets and partial Russian UI localization; Dungeon Squad 1.08.12 Russian language replacing English (resource-only).",
               "download_url": f"{base}/releases/download/v{v}/patches-{v}.mpp",
               "signature_download_url": "",
           }
@@ -180,7 +139,7 @@ jobs:
           - Brave Browser 1.100.59 (ARM64): debloat, external autofill, privacy and interface patches.
           - Obtainium 1.7.5: Fix white navigation bar.
           - Bilibili (Google Play) 6.10.0 (9220200): eleven BiliRoamingX-derived ports and two partial Russian localization patches; original base APK statically inspected. APK application and runtime validation pending. China and HD declarations remain experimental.
-          - Dungeon Squad 1.08.12: experimental Russian language, Cyrillic fallback and DocumentsProvider. Full original APK with both ABIs required. Runtime not yet verified.
+          - Dungeon Squad 1.08.12: Russian replaces English, with Cyrillic fallback; optional DocumentsProvider. Exact original UnityFS required. Runtime not yet verified.
           - Titanium 158.0.8127.107 / 159.0.8154.58 (ARM64): 72 local patches, migrated fingerprints and resource IDs; runtime validation pending.
 
           Import the single MPP into Morphe Manager. Select only the patches for the original app you are patching.
