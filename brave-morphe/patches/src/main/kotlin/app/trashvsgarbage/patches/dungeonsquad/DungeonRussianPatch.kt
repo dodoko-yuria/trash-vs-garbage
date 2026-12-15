@@ -5,7 +5,7 @@ import app.morphe.patcher.patch.AppTarget
 import app.morphe.patcher.patch.Compatibility
 import app.morphe.patcher.patch.PatchException
 import app.morphe.patcher.patch.document
-import app.morphe.patcher.patch.listDecodableFiles
+import app.morphe.patcher.patch.listApkEntries
 import app.morphe.patcher.patch.patch
 import app.morphe.patcher.patch.resourceFile
 import java.security.MessageDigest
@@ -34,7 +34,8 @@ val dungeonRussianLocalization = patch(
     ))
     dependsOn(dungeonDocumentsProvider, dungeonCyrillicFont)
     execute {
-        val existing = listDecodableFiles().toSet()
+        // Native libraries are excluded from listDecodableFiles in Morphe 2.7.0.
+        val existing = listApkEntries().toSet()
         originalBinaries.forEach { (path, expected) ->
             if (path !in existing) throw PatchException("Dungeon Squad: missing " + path)
             val digest = MessageDigest.getInstance("SHA-256")
