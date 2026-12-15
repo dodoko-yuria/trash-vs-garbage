@@ -113,7 +113,7 @@ bool copyString(JNIEnv* env, jstring input, dungeon::Text& out, size_t limit) {
 extern "C" JNIEXPORT jboolean JNICALL
 Java_app_trashvsgarbage_extension_dungeonsquad_NativeLocalizationBridge_nativePublish(
     JNIEnv* env, jclass, jobjectArray keys, jobjectArray values, jboolean active) {
-    if (!keys || !values || env->GetArrayLength(keys) != dungeon::Count || env->GetArrayLength(values) != dungeon::Count) return JNI_FALSE;
+    if (!keys || !values || env->GetArrayLength(keys) != static_cast<jsize>(dungeon::Count) || env->GetArrayLength(values) != static_cast<jsize>(dungeon::Count)) return JNI_FALSE;
     try {
         auto next = std::make_shared<dungeon::Dictionary>();
         next->reserve(dungeon::Count);

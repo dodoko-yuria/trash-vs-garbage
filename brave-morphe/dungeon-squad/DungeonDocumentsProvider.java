@@ -32,12 +32,16 @@ public final class DungeonDocumentsProvider extends DocumentsProvider {
     private File root(String id) throws FileNotFoundException {
         File base;
         if (MODS.equals(id)) {
-            base = new File(getContext().getFilesDir(), "tvg-dungeon-squad");
-            if (!base.isDirectory() && !base.mkdirs()) throw missing(id);
-            for (String name : new String[]{"Localization", "Fonts", "Backups"}) {
-                File dir = new File(base, name);
-                if (!dir.isDirectory() && !dir.mkdir()) throw missing(name);
-            }
+            try {
+                base = new File(getContext().getFilesDir().getCanonicalFile(), "tvg-dungeon-squad");
+                if (!base.getCanonicalFile().equals(base)) throw missing(id);
+                if (!base.isDirectory() && !base.mkdirs() && !base.isDirectory()) throw missing(id);
+                for (String name : new String[]{"Localization", "Fonts", "Backups"}) {
+                    File dir = new File(base, name);
+                    if (!dir.getCanonicalFile().equals(dir)) throw missing(name);
+                    if (!dir.isDirectory() && !dir.mkdir() && !dir.isDirectory()) throw missing(name);
+                }
+            } catch (IOException e) { throw missing(id); }
         } else if (GAME.equals(id)) {
             base = getContext().getExternalFilesDir(null);
             if (base == null || !base.isDirectory()) throw missing(id);

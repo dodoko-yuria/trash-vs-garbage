@@ -20,7 +20,7 @@ jobs:
   build:
     if: github.ref_name == 'main'
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 40
     env:
       GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       PACKAGE_TOKEN: ${{ secrets.MORPHE_PACKAGES_TOKEN }}
@@ -56,6 +56,31 @@ jobs:
         shell: bash
         run: bash .combined/brave-morphe/scripts/build-dungeon-documents.sh
 
+      - name: Checkout pinned ShadowHook 2.0.1
+        uses: actions/checkout@v4
+        with:
+          repository: bytedance/android-inline-hook
+          ref: 854c775c2c3676e57a0f383597ebf420b5204161
+          path: .shadowhook
+          persist-credentials: false
+
+      - name: Install pinned Dungeon Squad native toolchain
+        shell: bash
+        run: |
+          set -euo pipefail
+          sdk="${ANDROID_HOME:-${ANDROID_SDK_ROOT:?Android SDK required}}"
+          sdkmanager --install "ndk;23.2.8568313" "cmake;4.1.2"
+          echo "ANDROID_NDK_HOME=$sdk/ndk/23.2.8568313" >> "$GITHUB_ENV"
+          echo "CMAKE_BIN=$sdk/cmake/4.1.2/bin/cmake" >> "$GITHUB_ENV"
+          echo "SHADOWHOOK_SOURCE=$GITHUB_WORKSPACE/.shadowhook" >> "$GITHUB_ENV"
+
+      - name: Test and build Dungeon Squad native payload
+        shell: bash
+        run: |
+          set -euo pipefail
+          bash .combined/brave-morphe/dungeon-squad/tests/test-native-lookup.sh
+          bash .combined/brave-morphe/scripts/build-dungeon-localization.sh
+
       - name: Build unified MPP
         shell: bash
         run: |
@@ -72,6 +97,7 @@ jobs:
             exit 1
           fi
           cp "${bundles[0]}" "dist/patches-$version.mpp"
+          python3 .combined/brave-morphe/scripts/verify-dungeon-mpp.py "dist/patches-$version.mpp"
           (cd dist && sha256sum *.mpp sources-*.tar.gz > SHA256SUMS)
           python3 - <<'PY'
           import json, os
@@ -82,7 +108,7 @@ jobs:
           meta = {
               "version": v,
               "created_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
-              "description": "Trash Vs Garbage — Kveld 2.12.1 Brave and universal subset; local Brave 1.100.59 ARM64, Titanium 158.0.8127.107 / 159.0.8154.58 ARM64 and Obtainium 1.7.5 patches; experimental Bilibili Google Play 6.10.0 (9220200) targets and partial Russian UI localization.",
+              "description": "Trash Vs Garbage — Kveld 2.12.1 Brave and universal subset; local Brave 1.100.59 ARM64, Titanium 158.0.8127.107 / 159.0.8154.58 ARM64 and Obtainium 1.7.5 patches; experimental Bilibili Google Play 6.10.0 (9220200) targets and partial Russian UI localization; experimental Dungeon Squad 1.08.12 Russian language (ARM64/ARMv7).",
               "download_url": f"{base}/releases/download/v{v}/patches-{v}.mpp",
               "signature_download_url": "",
           }
@@ -130,6 +156,7 @@ jobs:
           - Brave Browser 1.100.59 (ARM64): debloat, external autofill, privacy and interface patches.
           - Obtainium 1.7.5: Fix white navigation bar.
           - Bilibili (Google Play) 6.10.0 (9220200): eleven BiliRoamingX-derived ports and two partial Russian localization patches; original base APK statically inspected. APK application and runtime validation pending. China and HD declarations remain experimental.
+          - Dungeon Squad 1.08.12: experimental Russian language, Cyrillic fallback and DocumentsProvider. Full original APK with both ABIs required. Runtime not yet verified.
           - Titanium 158.0.8127.107 / 159.0.8154.58 (ARM64): 72 local patches, migrated fingerprints and resource IDs; runtime validation pending.
 
           Import the single MPP into Morphe Manager. Select only the patches for the original app you are patching.

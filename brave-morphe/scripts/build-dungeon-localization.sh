@@ -1,51 +1,38 @@
 #!/usr/bin/env bash
-# Build the native MPP payload. Supply an authenticated ShadowHook 2.0.1 AAR,
-# its SHA-256, and the matching MIT license file from the pinned upstream tag.
+# Reproducible source build from the exact ShadowHook 2.0.1 upstream commit.
 set -euo pipefail
 project="$(cd "$(dirname "$0")/.." && pwd)"
 ndk="${ANDROID_NDK_HOME:-${ANDROID_NDK_ROOT:-}}"
-: "${SHADOWHOOK_AAR:?Set SHADOWHOOK_AAR to the verified 2.0.1 AAR}"
-: "${SHADOWHOOK_SHA256:?Set the trusted SHA-256 of that AAR}"
-: "${SHADOWHOOK_LICENSE:?Set the corresponding MIT license file}"
+: "${SHADOWHOOK_SOURCE:?Set the path to the pinned ShadowHook git checkout}"
+cmake_bin="${CMAKE_BIN:-cmake}"
+revision=854c775c2c3676e57a0f383597ebf420b5204161
 test -f "$ndk/build/cmake/android.toolchain.cmake" || { echo "Android NDK required" >&2; exit 1; }
-test -f "$SHADOWHOOK_AAR" && test -s "$SHADOWHOOK_LICENSE"
-[[ "$SHADOWHOOK_SHA256" =~ ^[0-9a-f]{64}$ ]] || { echo "Invalid ShadowHook SHA-256" >&2; exit 1; }
-printf '%s  %s\n' "$SHADOWHOOK_SHA256" "$SHADOWHOOK_AAR" | sha256sum --check --status
+test "$(git -C "$SHADOWHOOK_SOURCE" rev-parse HEAD)" = "$revision"
+test -z "$(git -C "$SHADOWHOOK_SOURCE" status --porcelain --untracked-files=all)" || { echo "ShadowHook checkout is dirty" >&2; exit 1; }
 tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
 mkdir -p "$tmp/input" "$tmp/payload"
-python3 - "$SHADOWHOOK_AAR" "$tmp/input" <<'PY'
-import pathlib, re, sys, zipfile
-target = pathlib.Path(sys.argv[2])
-with zipfile.ZipFile(sys.argv[1]) as archive:
-    paths = ["prefab/modules/shadowhook/include/shadowhook.h"]
-    for abi in ("arm64-v8a", "armeabi-v7a"):
-        for library in ("libshadowhook.so", "libshadowhook_nothing.so"):
-            paths.append(f"jni/{abi}/{library}")
-    for path in paths:
-        info = archive.getinfo(path)
-        if not 0 < info.file_size < 32 * 1024 * 1024:
-            raise SystemExit("Invalid AAR entry: " + path)
-        dest = target / path
-        dest.parent.mkdir(parents=True, exist_ok=True)
-        dest.write_bytes(archive.read(info))
-    header = (target / paths[0]).read_text()
-    if not re.search(r'#define\s+SHADOWHOOK_VERSION\s+"2\.0\.1"', header):
-        raise SystemExit("Unexpected ShadowHook header version")
-PY
+git -C "$SHADOWHOOK_SOURCE" archive "$revision" | tar -xf - -C "$tmp/input"
+upstream="$tmp/input/shadowhook/src/main/cpp"
+grep -Eq '^#define[[:space:]]+SHADOWHOOK_VERSION[[:space:]]+"2\.0\.1"' "$upstream/include/shadowhook.h"
 for abi in arm64-v8a armeabi-v7a; do
-    cmake -S "$project/dungeon-squad/native" -B "$tmp/build-$abi" \
+    "$cmake_bin" -S "$upstream" -B "$tmp/shadowhook-$abi" \
+        -DCMAKE_TOOLCHAIN_FILE="$ndk/build/cmake/android.toolchain.cmake" \
+        -DANDROID_ABI="$abi" -DANDROID_PLATFORM=android-23 -DANDROID_STL=none \
+        -DCMAKE_BUILD_TYPE=Release
+    "$cmake_bin" --build "$tmp/shadowhook-$abi" --parallel 2
+    "$cmake_bin" -S "$project/dungeon-squad/native" -B "$tmp/build-$abi" \
         -DCMAKE_TOOLCHAIN_FILE="$ndk/build/cmake/android.toolchain.cmake" \
         -DANDROID_ABI="$abi" -DANDROID_PLATFORM=android-23 -DANDROID_STL=c++_static \
         -DCMAKE_BUILD_TYPE=Release \
-        -DSHADOWHOOK_INCLUDE_DIR="$tmp/input/prefab/modules/shadowhook/include" \
-        -DSHADOWHOOK_LIBRARY="$tmp/input/jni/$abi/libshadowhook.so"
-    cmake --build "$tmp/build-$abi" --parallel
+        -DSHADOWHOOK_INCLUDE_DIR="$upstream/include" \
+        -DSHADOWHOOK_LIBRARY="$tmp/shadowhook-$abi/libshadowhook.so"
+    "$cmake_bin" --build "$tmp/build-$abi" --parallel 2
     mkdir -p "$tmp/payload/$abi"
     cp "$tmp/build-$abi/libtvg_dungeon_localization.so" "$tmp/payload/$abi/"
-    cp "$tmp/input/jni/$abi/"*.so "$tmp/payload/$abi/"
+    cp "$tmp/shadowhook-$abi/libshadowhook.so" "$tmp/shadowhook-$abi/libshadowhook_nothing.so" "$tmp/payload/$abi/"
 done
-# Ensure the selected AAR and NDK outputs have the correct ELF class/machine.
+# Ensure all NDK outputs have the correct ELF class/machine.
 python3 - "$tmp/payload" "$project/dungeon-squad/localization/ru.json" <<'PY'
 import json, pathlib, struct, sys
 root = pathlib.Path(sys.argv[1])
@@ -67,7 +54,25 @@ if len(dictionary) != 4064 or any(not isinstance(v,str) or not v.strip() for v i
     raise SystemExit("Invalid Russian dictionary")
 PY
 cp "$project/dungeon-squad/localization/ru.json" "$tmp/payload/ru.json"
-cp "$SHADOWHOOK_LICENSE" "$tmp/payload/SHADOWHOOK-LICENSE"
+{
+    printf 'ShadowHook 2.0.1 — upstream commit %s\n\n' "$revision"
+    cat "$tmp/input/LICENSE"
+    for license in "$upstream/third_party/lss/LICENSE" "$upstream/third_party/xdl/LICENSE"; do
+        printf '\n\n--- %s ---\n' "$(basename "$(dirname "$license")")"
+        cat "$license"
+    done
+    printf '\n\n--- bundled BSD source notices ---\n'
+    find "$upstream/third_party/bsd" -type f -name '*.c' -o -name '*.h' | sort | while IFS= read -r source; do
+        printf '\n--- %s ---\n' "$(basename "$source")"
+        sed -n '1,/^[[:space:]]*\*\//p' "$source"
+    done
+} > "$tmp/payload/SHADOWHOOK-LICENSE"
+# Keep the exact corresponding source with the existing source archive.
+source_dest="$project/dungeon-squad/third-party/shadowhook"
+mkdir -p "$(dirname "$source_dest")"
+rm -rf "$source_dest"
+mkdir -p "$source_dest"
+cp -R "$tmp/input/." "$source_dest/"
 destination="$project/patches/src/main/resources/tvg-dungeon-squad"
 mkdir -p "$(dirname "$destination")"
 rm -rf "$destination"
