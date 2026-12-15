@@ -25,7 +25,7 @@ No original game strings or assets are included in this translation data.
 
 ## Runtime localization foundation (not yet connected to the game)
 
-`LocalizationDictionary.java` provides immutable key-based snapshots. The built-in dictionary must match the pinned SHA-256 signatures of the 4,064 non-empty source keys and formatting tokens. `DungeonLocalization.java` prepares an independent Russian preference, the expected APK asset `assets/tvg-dungeon-squad/ru.json`, and optional partial overrides from `files/tvg-dungeon-squad/Localization/ru.json` exposed by SAF. Overrides are validated as a whole; invalid files fall back to the built-in dictionary with a diagnostic. Lookup is memory-only and returns null for missing keys or disabled Russian mode. These classes are not yet wired into Morphe/Unity startup. The explicit native bridge below is not called automatically. The asset must be installed by the future runtime patch.
+`LocalizationDictionary.java` provides immutable key-based snapshots. The built-in dictionary must match the pinned SHA-256 signatures of the 4,064 non-empty source keys and formatting tokens. `DungeonLocalization.java` prepares an independent Russian preference, the expected APK asset `assets/tvg-dungeon-squad/ru.json`, and optional partial overrides from `files/tvg-dungeon-squad/Localization/ru.json` exposed by SAF. Overrides are validated as a whole; invalid files fall back to the built-in dictionary with a diagnostic. Lookup is memory-only and returns null for missing keys or disabled Russian mode. These classes are wired into the private startup provider by the experimental Russian language patch. Runtime behavior remains unverified.
 
 Reproduce source extraction and run dictionary tests using the original APK (Python 3 with `lz4`, JDK 8+ with `--release` support, e.g. JDK 21):
 
@@ -35,7 +35,7 @@ python3 brave-morphe/dungeon-squad/localization/validate.py /tmp/strings.json br
 bash brave-morphe/dungeon-squad/tests/test-localization.sh original.apk
 ```
 
-The extraction test does not commit English game data. See `native-targets.md` for verified metadata targets and unresolved ABI/font work. No changes to the game language enum, original Unity assets, or save format are made yet.
+The extraction test does not commit English game data. See `native-targets.md` for verified metadata targets and unresolved ABI/font work. The game language enum and save format are unchanged. The separate font patch modifies only the verified TMP fields described below.
 
 
 ## Experimental native overlay
@@ -59,16 +59,16 @@ The Morphe adapter is not compiled against the real patcher in this environment.
 
 ## Sixth language (experimental implementation)
 
-The native bridge now includes menu.hpp. It clones the stock EN button only after all translation and menu hooks are installed, reuses the game's existing VerticalLayoutGroup and language change/refresh handler, and stores the Russian overlay selection independently. The original five buttons are unchanged. Android NDK linkage and device verification remain pending. The startup/packaging path is still separate work; do not describe the current code as a ready-to-install Russian patch.
+The native bridge now includes menu.hpp. It clones the stock EN button only after all translation and menu hooks are installed, reuses the game's existing VerticalLayoutGroup and language change/refresh handler, and stores the Russian overlay selection independently. The original five buttons are unchanged. Android NDK linkage and device verification remain pending. The startup/packaging path is implemented below.
 
 ## Experimental end-to-end Morphe integration
 
 The opt-in patch "Dungeon Squad: Russian language" depends on the SAF and Cyrillic patches, verifies the exact original IL2CPP binaries, copies ru.json plus the native libraries for both ABIs, and registers a private startup provider. The provider starts the worker only for unityplayer.UnityActivity and waits at most 30 seconds for libil2cpp. Language selection uses the Unity popup, not a second Android launcher. No licensing, purchase or security components are altered.
 
-To prepare a test MPP, stage the combined project as usual, then run scripts/build-dungeon-documents.sh (now includes all extension Java classes), and scripts/build-dungeon-localization.sh with ANDROID_NDK_HOME, SHADOWHOOK_AAR, SHADOWHOOK_SHA256 and SHADOWHOOK_LICENSE set. Use the ShadowHook 2.0.1 AAR from Maven Central (com.bytedance.android:shadowhook:2.0.1) and the corresponding MIT license. The native script validates input digest, header version, architecture and dictionary size, and generates the resource payload. Then build :patches:buildAndroid. The existing CI has deliberately not been changed to automatically fetch and build the untested native dependency yet; without that resource payload the Russian patch refuses to apply. Do not select the Russian patch in a bundle that was built without this step.
-
-Full Android SDK/D8/NDK build, Morphe integration and live-device tests remain outstanding. The new startup and menu code has not been executed on Android. No workflow was started as part of this change.
+The build is now integrated in the existing release workflow; see the pinned source build instructions below. The Russian patch refuses to apply if any required payload entry is absent. Full device testing remains outstanding.
 
 ## CI source build
 
 The release workflow now builds ShadowHook 2.0.1 directly from commit `854c775c2c3676e57a0f383597ebf420b5204161` using the upstream-pinned NDK 23.2.8568313 and CMake 4.1.2. This replaces the earlier manually supplied AAR procedure. For manual builds, set SHADOWHOOK_SOURCE to a clean checkout of that exact commit, ANDROID_NDK_HOME and optionally CMAKE_BIN. The source archive includes the exact ShadowHook source and notices. CI runs host dictionary tests and checks the final MPP contains the complete dual-ABI payload before publishing. The existing Obtainium smoke test is retained. An MPP build does not verify Russian rendering or Unity callbacks at runtime.
+
+The Java dictionary test can also run without an original APK: `bash brave-morphe/dungeon-squad/tests/test-dictionary.sh`. CI uses that test in addition to the native lookup test. The complete source-table comparison still requires the original APK.

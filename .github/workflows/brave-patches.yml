@@ -78,6 +78,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          bash .combined/brave-morphe/dungeon-squad/tests/test-dictionary.sh
           bash .combined/brave-morphe/dungeon-squad/tests/test-native-lookup.sh
           bash .combined/brave-morphe/scripts/build-dungeon-localization.sh
 
