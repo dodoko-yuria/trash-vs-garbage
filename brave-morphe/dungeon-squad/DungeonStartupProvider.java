@@ -28,7 +28,9 @@ public final class DungeonStartupProvider extends ContentProvider {
             private void launch(Activity activity) {
                 if (!UNITY_ACTIVITY.equals(activity.getClass().getName()) ||
                     !started.compareAndSet(false, true)) return;
-                Thread worker = new Thread(() -> initialize(app), "TVG-Dungeon-Locale");
+                Thread worker = new Thread(new Runnable() {
+                    @Override public void run() { initialize(app); }
+                }, "TVG-Dungeon-Locale");
                 worker.start();
             }
             @Override public void onActivityPreCreated(Activity activity, Bundle state) { launch(activity); }

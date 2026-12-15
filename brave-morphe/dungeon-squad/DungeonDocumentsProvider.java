@@ -13,6 +13,7 @@ import java.io.File;
 import java.io.FileNotFoundException;
 import java.io.IOException;
 import java.util.Arrays;
+import java.util.Comparator;
 import java.util.Locale;
 
 public final class DungeonDocumentsProvider extends DocumentsProvider {
@@ -135,7 +136,11 @@ public final class DungeonDocumentsProvider extends DocumentsProvider {
         if (!dir.isDirectory()) throw missing(id);
         File[] children = dir.listFiles();
         if (children == null) throw missing(id);
-        Arrays.sort(children, (a,b) -> a.getName().compareToIgnoreCase(b.getName()));
+        Arrays.sort(children, new Comparator<File>() {
+            @Override public int compare(File a, File b) {
+                return a.getName().compareToIgnoreCase(b.getName());
+            }
+        });
         MatrixCursor c = new MatrixCursor(projection == null ? DOC_COLUMNS : projection);
         for (File child : children) {
             if (!validName(child.getName())) continue;
