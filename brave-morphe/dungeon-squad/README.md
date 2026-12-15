@@ -8,7 +8,7 @@ The optional DocumentsProvider remains a separate patch for SAF access. It does 
 
 ## Build and verification
 
-The existing workflow stages ru.json, runs the pinned dictionary validator tests, compiles the optional SAF DEX and builds the MPP. NDK and ShadowHook are no longer required. No game binary, APK or original localization is included in the repository.
+The existing workflow runs the pinned dictionary validator tests, packs ru.json into the length-prefixed UTF-8 resource ru.bin, compiles the optional SAF DEX and builds the MPP. The loader uses only JVM classes (DataInputStream and strict UTF-8 decoding), without Gson or Android-specific dependencies. The release verifier compares the packaged dictionary byte-for-byte against the generated resource. NDK and ShadowHook are no longer required. No game binary, APK or original localization is included in the repository.
 
 Local source verification (original APK, Python lz4, JDK 21):
 ```sh
@@ -17,3 +17,7 @@ bash brave-morphe/dungeon-squad/tests/test-font-bundle.sh original.apk
 ```
 
 The resource rewrite was tested locally using the original APK and a full synthetic Cyrillic dictionary with original formatting tokens. Independent parsing confirmed all 15 UnityFS nodes and 19,981 serialized objects, with only the intended four objects changed. The actual Russian dictionary is checked by CI and revalidated against the original table at patch application. Actual rendering and device behavior remain unverified. The old native-target research is retained in Git history, not used by the current build.
+
+## Runtime compatibility regression test
+
+`bash brave-morphe/dungeon-squad/tests/test-dictionary-resource.sh [original.apk]` exercises the dependency-free loader, duplicate/truncated/oversized/invalid UTF-8 inputs, and optionally the UnityFS rewrite using the actual repository dictionary. Requires kotlinc and JDK 21. The resource format is DSR1, big-endian uint32 entry count, then pairs of big-endian uint32 UTF-8 lengths and bytes. The JSON remains the editable source of truth.

@@ -6,25 +6,12 @@ import app.morphe.patcher.patch.Compatibility
 import app.morphe.patcher.patch.PatchException
 import app.morphe.patcher.patch.patch
 import app.morphe.patcher.patch.resourceFile
-import com.google.gson.stream.JsonReader
-import com.google.gson.stream.JsonToken
 
+// The editable JSON is compiled to UTF-8 records during the patchset build.
 private fun russianDictionary(): Map<String, String> {
-    val stream = DungeonFontBundle::class.java.getResourceAsStream("/tvg-dungeon-squad/ru.json")
+    val stream = DungeonFontBundle::class.java.getResourceAsStream("/tvg-dungeon-squad/ru.bin")
         ?: throw PatchException("Dungeon Squad: missing Russian dictionary")
-    return JsonReader(stream.reader(Charsets.UTF_8)).use { reader ->
-        reader.isLenient = false
-        val entries = LinkedHashMap<String, String>()
-        reader.beginObject()
-        while (reader.hasNext()) {
-            val key = reader.nextName()
-            require(reader.peek() == JsonToken.STRING && key !in entries && entries.size < 4064) { "Invalid or duplicate localization key: $key" }
-            entries[key] = reader.nextString()
-        }
-        reader.endObject()
-        require(reader.peek() == JsonToken.END_DOCUMENT && entries.size == 4064)
-        entries
-    }
+    return DungeonDictionary.read(stream)
 }
 
 @Suppress("unused")
