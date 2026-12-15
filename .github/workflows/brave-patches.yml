@@ -52,6 +52,10 @@ jobs:
           set -euo pipefail
           python3 brave-morphe/scripts/prepare-kveld.py --output .combined/brave-morphe
 
+      - name: Build Dungeon Squad DocumentsProvider extension
+        shell: bash
+        run: bash .combined/brave-morphe/scripts/build-dungeon-documents.sh
+
       - name: Build unified MPP
         shell: bash
         run: |
