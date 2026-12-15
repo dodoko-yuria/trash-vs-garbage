@@ -86,3 +86,14 @@ The prefab in sharedassets0.assets has root GameObject 2452 (PopupLanguage), Rec
 | TC | 4318 | 12804 | 16378 | 18214 | OnClickTC |
 
 The persistent UnityEvent stores PopupLanguage and the existing method name. A sixth button needs a real managed/native callback bridge and appropriate layout handling; simply copying an EN button and changing the method name to OnClickRU would not create that method in IL2CPP. The menu is not modified in this commit. No original option is sacrificed.
+
+## Sixth language runtime implementation
+
+Disassembly confirms all five public language callbacks are 8-byte wrappers that branch to the same helper. Hook the helper rather than overwriting adjacent tiny methods. EN=10, KR=23, JA=22, SC=40, TC=41. The helper calls ChangeLanguage, then the existing refresh path. The parent of the five buttons is Panel/LanguageBlock; MonoScript 775 identifies VerticalLayoutGroup. The EN label is TextMeshProUGUI (MonoScript 2153). The implementation clones EN at runtime, sets the unique name TVG_Russian and the label РУССКИЙ. Button.Press establishes a thread-local selection context so the cloned EN callback can select Russian without changing the game's locale enum. Ordinary choices disable the overlay. Awake and OnClickLanguage hooks cover new and already-created popup instances. All four method entry fingerprints are pinned per ABI; no clone is created before successful installation of all hooks. Managed calls resolve exact non-generic signatures and catch managed exceptions through il2cpp_runtime_invoke. Preferences are persisted independently via JNI. This remains source-level experimental code: Android/NDK build, timing, actual Unity invocation, layout and runtime behavior have not been tested.
+
+| Target | ARM64 RVA | ARMv7 RVA |
+| --- | --- | --- |
+| PopupLanguage.Awake | 0x1dcc0ec | 0x1db625c |
+| UnityEngine.UI.Button.Press | 0x3877548 | 0x3f5cb94 |
+| common language helper | 0x1dcbf14 | 0x1db6024 |
+| OnClickLanguage | 0x1b48570 | 0x1a6a214 |

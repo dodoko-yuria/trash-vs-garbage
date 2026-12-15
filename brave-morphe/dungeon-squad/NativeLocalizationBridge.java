@@ -14,6 +14,9 @@ import java.util.zip.ZipFile;
 final class NativeLocalizationBridge {
     private static final String TAG = "DungeonNativeLocale";
     private static boolean verified, loaded, installed;
+    private static volatile Context application;
+    private static LocalizationDictionary published;
+    private static boolean publishedEnabled;
     private static final String[][] INPUTS = {
         {"assets/bin/Data/Managed/Metadata/global-metadata.dat", "1205518cd3c780c15425d38265eff926b6c52b600c0f3537540f4f2b88d7ee2d"},
         {"lib/arm64-v8a/libil2cpp.so", "785184c56559c4069b666e4d7c579113f1b8a3b7e9a7784ccf69493d4d092de6"},
@@ -24,6 +27,7 @@ final class NativeLocalizationBridge {
     // Called on a worker thread. 1 = retry after Unity loads libil2cpp.
     static synchronized int install(Context context, LocalizationDictionary dictionary, boolean enabled) {
         if (dictionary == null) return -1;
+        application = context.getApplicationContext();
         if (!verified) {
             try {
                 verify(context);
@@ -42,7 +46,9 @@ final class NativeLocalizationBridge {
                 return -7;
             }
         }
-        if (!publish(dictionary, enabled)) return -8;
+        if (published != dictionary || publishedEnabled != enabled) {
+            if (!publish(dictionary, enabled)) return -8;
+        }
         int result = nativeInstall();
         installed = result == 0;
         if (result < 0) {
@@ -73,7 +79,11 @@ final class NativeLocalizationBridge {
             keys[index] = entry.getKey();
             values[index++] = entry.getValue();
         }
-        if (nativePublish(keys, values, enabled)) return true;
+        if (nativePublish(keys, values, enabled)) {
+            published = dictionary;
+            publishedEnabled = enabled;
+            return true;
+        }
         nativeSetEnabled(false);
         Log.e(TAG, "Native dictionary publication rejected");
         return false;
@@ -109,6 +119,12 @@ final class NativeLocalizationBridge {
         } catch (NoSuchAlgorithmException impossible) {
             throw new AssertionError(impossible);
         }
+    }
+
+    // Called from the Unity thread by the common language selector hook.
+    private static boolean onLanguageSelected(boolean russian) {
+        Context context = application;
+        return context != null && DungeonLocalization.onNativeSelection(context, russian);
     }
 
     private static native boolean nativePublish(String[] keys, String[] values, boolean enabled);

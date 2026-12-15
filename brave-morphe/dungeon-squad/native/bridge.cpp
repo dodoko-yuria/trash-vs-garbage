@@ -7,6 +7,7 @@
 #include <cstring>
 #include <memory>
 #include <mutex>
+#include <initializer_list>
 
 namespace {
 struct Il2CppString;
@@ -75,6 +76,27 @@ Il2CppString* proxy3(Il2CppString* category, Il2CppString* key, uint8_t* found, 
     if (found) if (auto* value = translated(category, key)) { *found = 1; return value; }
     return reinterpret_cast<Get3>(original3)(category, key, found, method);
 }
+JavaVM* vm = nullptr;
+jclass javaBridge = nullptr;
+jmethodID selectionCallback = nullptr;
+
+bool persistSelection(bool russian) {
+    if (!vm || !javaBridge || !selectionCallback) return false;
+    JNIEnv* env = nullptr;
+    bool attached = false;
+    jint result = vm->GetEnv(reinterpret_cast<void**>(&env), JNI_VERSION_1_6);
+    if (result == JNI_EDETACHED) {
+        if (vm->functions->AttachCurrentThread(vm, reinterpret_cast<void**>(&env), nullptr) != JNI_OK) return false;
+        attached = true;
+    } else if (result != JNI_OK) return false;
+    jboolean saved = env->CallStaticBooleanMethod(javaBridge, selectionCallback, russian ? JNI_TRUE : JNI_FALSE);
+    bool ok = !env->ExceptionCheck() && saved == JNI_TRUE;
+    if (env->ExceptionCheck()) { env->ExceptionDescribe(); env->ExceptionClear(); }
+    if (attached) vm->DetachCurrentThread();
+    return ok;
+}
+#include "menu.hpp"
+
 bool copyString(JNIEnv* env, jstring input, dungeon::Text& out, size_t limit) {
     if (!input) return false;
     jsize n = env->GetStringLength(input);
@@ -120,7 +142,7 @@ Java_app_trashvsgarbage_extension_dungeonsquad_NativeLocalizationBridge_nativeSe
 
 // 0 installed; 1 library not loaded yet; negative means fail closed.
 extern "C" JNIEXPORT jint JNICALL
-Java_app_trashvsgarbage_extension_dungeonsquad_NativeLocalizationBridge_nativeInstall(JNIEnv*, jclass) {
+Java_app_trashvsgarbage_extension_dungeonsquad_NativeLocalizationBridge_nativeInstall(JNIEnv* env, jclass cls) {
     std::lock_guard<std::mutex> lock(installMutex);
     if (ready.load(std::memory_order_acquire)) return 0;
     if (permanentFailure) return -5;
@@ -137,6 +159,13 @@ Java_app_trashvsgarbage_extension_dungeonsquad_NativeLocalizationBridge_nativeIn
     void* p2 = verifyTarget(base, T2); void* p3 = verifyTarget(base, T3);
     if (!p2 || !p3) { dlclose(lib); return -3; }
     if (shadowhook_init(SHADOWHOOK_MODE_UNIQUE, false) != 0) { dlclose(lib); return -4; }
+    if (!javaBridge) {
+        if (env->GetJavaVM(&vm) != JNI_OK) { dlclose(lib); return -9; }
+        selectionCallback = env->GetStaticMethodID(cls, "onLanguageSelected", "(Z)Z");
+        if (!selectionCallback) { env->ExceptionClear(); dlclose(lib); return -9; }
+        javaBridge = static_cast<jclass>(env->NewGlobalRef(cls));
+        if (!javaBridge) { dlclose(lib); return -9; }
+    }
     retainedLibrary = lib;
     hook2 = shadowhook_hook_func_addr(p2, reinterpret_cast<void*>(proxy2), &original2);
     if (hook2 && original2) hook3 = shadowhook_hook_func_addr(p3, reinterpret_cast<void*>(proxy3), &original3);
@@ -145,6 +174,11 @@ Java_app_trashvsgarbage_extension_dungeonsquad_NativeLocalizationBridge_nativeIn
         enabled.store(false, std::memory_order_release);
         permanentFailure = true;
         return -5;
+    }
+    if (!menu::install(lib, base)) {
+        enabled.store(false, std::memory_order_release);
+        permanentFailure = true;
+        return -10;
     }
     ready.store(true, std::memory_order_release);
     return 0;

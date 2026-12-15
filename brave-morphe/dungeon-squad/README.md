@@ -56,3 +56,7 @@ The standalone Kotlin engine was compiled and exercised against the supplied APK
     bash brave-morphe/dungeon-squad/tests/test-font-bundle.sh original.apk
 
 The Morphe adapter is not compiled against the real patcher in this environment. Runtime Cyrillic rendering, actual application of the MPP and the sixth language menu remain unverified. The font patch alone does not activate Russian translations.
+
+## Sixth language (experimental implementation)
+
+The native bridge now includes menu.hpp. It clones the stock EN button only after all translation and menu hooks are installed, reuses the game's existing VerticalLayoutGroup and language change/refresh handler, and stores the Russian overlay selection independently. The original five buttons are unchanged. Android NDK linkage and device verification remain pending. The startup/packaging path is still separate work; do not describe the current code as a ready-to-install Russian patch.

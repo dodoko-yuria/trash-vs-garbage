@@ -90,6 +90,15 @@ public final class DungeonLocalization {
         return NativeLocalizationBridge.install(context, current.dictionary, current.enabled);
     }
 
+    // Unity's callback changes only the independent preference, not the original locale enum.
+    static synchronized boolean onNativeSelection(Context context, boolean russian) {
+        State current = state;
+        if (russian && current.dictionary == null) return false;
+        preferences(context).edit().putBoolean(ENABLED, russian).apply();
+        state = new State(current.dictionary, russian);
+        return true;
+    }
+
     public static boolean isRussianEnabled() { return state.enabled; }
 
     /** A null return means delegate to the original game method. No I/O here. */
