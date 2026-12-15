@@ -45,3 +45,14 @@ Native source in native/bridge.cpp provides the two verified GetString proxies f
 The backend is ShadowHook 2.0.1 (https://github.com/bytedance/android-inline-hook, MIT license), to be provided externally. No third-party binaries are committed. Build separately with the Android NDK CMake toolchain for each supported ABI, ANDROID_PLATFORM=android-23, ANDROID_STL=c++_static, SHADOWHOOK_INCLUDE_DIR pointing to the release header directory and SHADOWHOOK_LIBRARY pointing to that ABI's libshadowhook.so. Package both shared libraries only after validating their runtime and license requirements.
 
 Host lookup test: bash tests/test-native-lookup.sh (from this directory). Full Android/NDK linking, actual hook behavior, complete overload coverage, Unity menu, font fallback and Morphe startup/packaging still require validation. DungeonLocalization.installNative(context) is an explicit worker-thread entry point: 0 installed, 1 target library not loaded, negative refusal. Do not call it from an unverified startup path or enable Russian before testing glyph support.
+
+
+## Experimental Cyrillic fallback patch
+
+Enable the separate opt-in Morphe patch "Dungeon Squad: Cyrillic font fallback" only for the inspected 1.08.12 APK. It checks the complete original UnityFS SHA-256, adds the existing BestTen-DOT dynamic TMP font to the global fallback list, enables multi-atlas, and adjusts the serialized file object offsets and bundle node directory. Original fonts, texture data, language strings and the default font are unchanged. Only the affected blocks are expanded; original compressed blocks elsewhere are copied verbatim. No Unity bundle, font or original game data is shipped.
+
+The standalone Kotlin engine was compiled and exercised against the supplied APK with a 128 MiB JVM heap. An independent Python/LZ4 decoder verified all 15 nodes and 1,318 objects in resources.assets. The original bundle is 33,095,523 bytes; the modified bundle is 33,614,892 bytes. Reproduce with JDK, kotlinc and Python lz4 installed:
+
+    bash brave-morphe/dungeon-squad/tests/test-font-bundle.sh original.apk
+
+The Morphe adapter is not compiled against the real patcher in this environment. Runtime Cyrillic rendering, actual application of the MPP and the sixth language menu remain unverified. The font patch alone does not activate Russian translations.

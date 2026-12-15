@@ -58,3 +58,31 @@ The 16-byte prologues are pinned in native/bridge.cpp. ARM64 branch decoding loc
 The two-argument method is called with an additional IL2CPP method-info argument. The three-argument method takes a pointer to a one-byte success flag followed by method info. Its caller at 0x1ce2220 consumes that flag. Unknown/disabled lookups delegate to the original method. No claim is made that every remaining overload reaches these two methods.
 
 The native bridge is experimental and not automatically installed. Native allocation is performed using the game's own il2cpp_string_new_utf16 export on the original managed caller thread. There is no JNI call or file access during text lookup.
+
+
+## Font atlas audit and implemented fallback
+
+All four SDF assets have zero of the 66 Russian alphabet code points in their serialized character tables. The character records are 16 bytes each and reference existing 52-byte glyph records; all character-to-glyph references were checked.
+
+| Asset | Path ID | Character count | Cyrillic | Atlas mode | Source Font ID |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| BestTen-DOT SDF | 14545 | 507 | 0/66 | Dynamic (1) | 727 |
+| Galmuri9 SDF | 14546 | 2446 | 0/66 | Static (0) | 0 |
+| NotoSerifSC-Regular SDF | 14547 | 1660 | 0/66 | Dynamic (1) | 726 |
+| NotoSerifTC-Regular SDF | 14548 | 1658 | 0/66 | Dynamic (1) | 729 |
+
+TMP Settings in resources.assets (path ID 917) uses Galmuri9 SDF as the default font (external file 3, path 14546) and an empty global fallback array at object offset 0x98. External file 3 resolves to sharedassets0.assets. BestTen-DOT is already a dynamic asset with a valid source Font; atlas texture path 176 is 2048x2048. The experimental Morphe resource patch adds BestTen-DOT (3,14545) to the global fallback array and sets its multi-atlas flag at font object offset 0x87b4. The default font and all existing glyphs, font files, textures and other objects are retained. The pinned original UnityFS SHA-256 is checked before modifying any data. New glyph generation and material behavior still need a device test.
+
+## Original language menu prefab map
+
+The prefab in sharedassets0.assets has root GameObject 2452 (PopupLanguage), RectTransform 12225 and MonoBehaviour 18140 (candidate controller). The five buttons have a common parent RectTransform 12760 (0x31d8) and original 400x64 sizeDelta. The existing Close button is separate.
+
+| Button | GameObject | RectTransform | TMP label | Button component | Persistent method |
+| --- | ---: | ---: | ---: | ---: | --- |
+| EN | 2745 | 13922 | 17130 | 18102 | OnClickEN |
+| KR | 4628 | 14131 | 15459 | 17986 | OnClickKR |
+| JA | 3019 | 14031 | 16248 | 16516 | OnClickJA |
+| SC | 3918 | 12939 | 15927 | 15442 | OnClickSC |
+| TC | 4318 | 12804 | 16378 | 18214 | OnClickTC |
+
+The persistent UnityEvent stores PopupLanguage and the existing method name. A sixth button needs a real managed/native callback bridge and appropriate layout handling; simply copying an EN button and changing the method name to OnClickRU would not create that method in IL2CPP. The menu is not modified in this commit. No original option is sacrificed.
