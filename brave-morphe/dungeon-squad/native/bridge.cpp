@@ -86,7 +86,7 @@ bool persistSelection(bool russian) {
     bool attached = false;
     jint result = vm->GetEnv(reinterpret_cast<void**>(&env), JNI_VERSION_1_6);
     if (result == JNI_EDETACHED) {
-        if (vm->functions->AttachCurrentThread(vm, reinterpret_cast<void**>(&env), nullptr) != JNI_OK) return false;
+        if (vm->AttachCurrentThread(&env, nullptr) != JNI_OK) return false;
         attached = true;
     } else if (result != JNI_OK) return false;
     jboolean saved = env->CallStaticBooleanMethod(javaBridge, selectionCallback, russian ? JNI_TRUE : JNI_FALSE);
