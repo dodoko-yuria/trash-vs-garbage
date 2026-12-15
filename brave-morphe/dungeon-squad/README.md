@@ -16,7 +16,7 @@ Game runtime validation is pending. Re-signing may require a separate installati
 
 ## Russian translation draft
 
-`localization/ru.json` contains 2595 entries across 30 categories (SKILL_N partial: 440/670) (the source UI/count is empty and deliberately omitted). This is translation data, not a working sixth-language patch. The original five language columns are unchanged. The draft uses the English source with a project glossary; English is the sole translation source; in-game layout review is pending.
+`localization/ru.json` contains 2825 entries across 30 categories (SKILL_N complete: 670/670) (the source UI/count is empty and deliberately omitted). This is translation data, not a working sixth-language patch. The original five language columns are unchanged. The draft uses the English source with a project glossary; English is the sole translation source; in-game layout review is pending.
 
 Validate using an extracted source JSON (category/key -> object containing en):
 `python3 brave-morphe/dungeon-squad/localization/validate.py strings.json brave-morphe/dungeon-squad/localization/ru.json`
