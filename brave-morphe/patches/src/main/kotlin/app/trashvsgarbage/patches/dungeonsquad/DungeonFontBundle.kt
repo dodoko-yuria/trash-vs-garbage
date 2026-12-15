@@ -13,6 +13,8 @@ internal object DungeonFontBundle {
     private const val RES_SHA = "9fbecd17b60b936ec84972b0afd3d975463012aecb1dd0cce77584616cd1f8a2"
     private const val BEST_TEN_OFFSET = 73786176
     private const val MULTI_ATLAS = 0x87b4
+    private const val FACE_SCALE = 0xa8
+    private const val COMPACT_SCALE = 0.56f
     private const val SETTINGS_OFFSET = 316024
     private const val SETTINGS_SIZE = 272
     private const val FALLBACK_COUNT = 0x98
@@ -133,6 +135,11 @@ internal object DungeonFontBundle {
         val edits = mutableListOf(Edit(fontFlag, 1, byteArrayOf(1)),
             Edit(resources.offset, resources.size, patchSettings(read(resources.offset, resources.size))))
         if (translations != null) {
+            // Scale the BestTen-DOT fallback itself, not the text panels or their scroll views.
+            val scaleOffset = shared.offset + BEST_TEN_OFFSET + FACE_SCALE
+            require(ByteBuffer.wrap(read(scaleOffset, 4)).order(ByteOrder.LITTLE_ENDIAN).float == 0.76f)
+            val scale = ByteBuffer.allocate(4).order(ByteOrder.LITTLE_ENDIAN).putFloat(COMPACT_SCALE).array()
+            edits.add(Edit(scaleOffset, 4, scale))
             for (edit in DungeonEnglishTable.edits({ start, count -> read(shared.offset + start, count) }, translations)) {
                 edits.add(Edit(shared.offset + edit.offset, edit.size, edit.bytes))
             }

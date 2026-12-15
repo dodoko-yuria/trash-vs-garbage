@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Independent UnityFS and serialized object verification for the exact font patch."""
 import io
+import json
 import struct
 import sys
 import zipfile
@@ -102,7 +103,33 @@ def objects(data):
     return result
 
 
+def strings(data):
+    stream = io.BytesIO(data)
+    stream.seek(28)
+
+    def string():
+        size, = unpack(stream, '<I')
+        value = take(stream, size).decode('utf-8')
+        take(stream, (-size) % 4)
+        return value
+
+    require(string() == 'Strings', "Wrong localization object")
+    result = {}
+    sheets, = unpack(stream, '<I')
+    require(sheets == 31, "Wrong sheet count")
+    for _ in range(sheets):
+        sheet = string()
+        count, = unpack(stream, '<I')
+        for _ in range(count):
+            key = sheet + '/' + string()
+            require(key not in result, "Duplicate source key")
+            result[key] = [string() for _ in range(5)]
+    require(stream.tell() == len(data) and len(result) == 4065, "Invalid source table")
+    return result
+
+
 def main():
+    dictionary = json.loads(Path(sys.argv[3]).read_text(encoding='utf-8')) if len(sys.argv) == 4 else None
     with zipfile.ZipFile(sys.argv[1]) as apk:
         original = bundle(apk.read('assets/bin/Data/data.unity3d'))
     patched = bundle(Path(sys.argv[2]).read_bytes())
@@ -111,8 +138,33 @@ def main():
         new_flags, after = patched[name]
         require(flags == new_flags, "Node flags changed")
         if name == 'sharedassets0.assets':
-            index = 73786176 + 0x87b4
-            require(before[index] == 0 and after == before[:index] + b'\x01' + before[index+1:], "Unexpected font edits")
+            if dictionary is None:
+                index = 73786176 + 0x87b4
+                require(before[index] == 0 and after == before[:index] + b'\x01' + before[index+1:], "Unexpected font edits")
+            else:
+                old, new = objects(before), objects(after)
+                require(old.keys() == new.keys() and len(old) == 18663, "Shared object table changed")
+                changed = set()
+                for pid, (cl, src) in old.items():
+                    new_cl, dst = new[pid]
+                    require(cl == new_cl, "Object type changed")
+                    if src == dst:
+                        continue
+                    changed.add(pid)
+                    if pid == 14538:
+                        x, y = strings(src), strings(dst)
+                        require(list(x) == list(y) and set(dictionary) == {k for k, v in x.items() if v[1]}, "Localization keys changed")
+                        for k, v in x.items():
+                            require(y[k] == [v[0], dictionary.get(k, v[1]), *v[2:]], f"Incorrect translation: {k}")
+                    elif pid == 14545:
+                        require(src[0xa8:0xac] == struct.pack('<f', 0.76), "Unexpected original face scale")
+                        expected = src[:0xa8] + struct.pack('<f', 0.56) + src[0xac:0x87b4] + b'\x01' + src[0x87b5:]
+                        require(dst == expected, "Unexpected font scale/atlas edit")
+                    elif pid == 17130:
+                        require(dst == src[:88] + struct.pack('<I', 14) + 'РУССКИЙ'.encode('utf-8') + b'\0\0' + src[100:], "Incorrect label")
+                    else:
+                        raise ValueError(f"Unexpected shared object edit: {pid}")
+                require(changed == {14538, 14545, 17130}, "Missing expected object edits")
         elif name == 'resources.assets':
             old, new = objects(before), objects(after)
             require(old.keys() == new.keys() and len(old) == 1318, "Object table changed")
@@ -125,7 +177,7 @@ def main():
                     require(new[pid] == (cl, expected), "Incorrect TMP fallback PPtr")
         else:
             require(before == after, f"Unexpected changed node {name}")
-    print("All 15 UnityFS nodes and 1,318 resources.assets objects verified; only intended font fields changed.")
+    print("All 15 UnityFS nodes verified; only intended font and optional translation objects changed.")
 
 
 if __name__ == '__main__':
