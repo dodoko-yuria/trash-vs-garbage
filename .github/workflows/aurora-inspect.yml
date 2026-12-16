@@ -17,10 +17,14 @@ jobs:
           distribution: temurin
           java-version: '21'
       - name: Inspect published GPlayApi 4.0.0 source
+        continue-on-error: true
         shell: bash
         run: |
           set -euo pipefail
-          curl -fsSL --retry 2 -o gplayapi-sources.jar https://repo.maven.apache.org/maven2/com/auroraoss/gplayapi/4.0.0/gplayapi-4.0.0-sources.jar
+          if ! curl -fsSL --retry 1 -o gplayapi-sources.jar https://repo.maven.apache.org/maven2/com/auroraoss/gplayapi/4.0.0/gplayapi-4.0.0-sources.jar; then
+            git clone --depth 1 --branch 4.0.0 https://gitlab.com/AuroraOSS/gplayapi.git gplayapi
+            (cd gplayapi && find . -name '*.kt' -print | zip -q ../gplayapi-sources.jar -@)
+          fi
           python3 - <<'PY'
           import zipfile
           with zipfile.ZipFile('gplayapi-sources.jar') as z:
@@ -51,6 +55,8 @@ jobs:
           from pathlib import Path
           for p in Path('decompiled/sources').rglob('*.java'):
               s = p.read_text(errors='replace')
+              if 'CONTAINS_ADS' in s and 'RESTRICTION' in s and 'CHANGELOG' in s and len(s) < 40000:
+                  print('=== FIELD ENUM', p, '===\n', s)
               if 'x-dfe-item-field-mask' in s or 'No app details for package:' in s:
                   print('===', p, '===')
                   lines = s.splitlines()
