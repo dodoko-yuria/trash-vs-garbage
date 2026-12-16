@@ -2,7 +2,7 @@ name: Build and release Dungeon Squad patches
 
 on:
   push:
-    branches: [main]
+    branches: [dungeon-squad]
     paths:
       - 'dungeon-morphe/**'
       - '.github/workflows/dungeon-patches.yml'
@@ -18,7 +18,7 @@ concurrency:
 
 jobs:
   build:
-    if: github.ref_name == 'main'
+    if: github.ref_name == 'dungeon-squad'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     env:
@@ -92,7 +92,7 @@ jobs:
           if ! gh release view "$tag" >/dev/null 2>&1; then
             gh release create "$tag" dist/* --target "$GITHUB_SHA" \
               --title "Dungeon Squad Patches $PATCH_VERSION" --latest=false \
-              --notes "Independent Morphe patchset for Dungeon Squad 1.08.12. Russian language and Text size can be selected independently. Reapply to the original APK. Device testing of the new options is pending."
+              --notes "Independent Morphe patchset built from the dungeon-squad branch for Dungeon Squad 1.08.12. Russian language and Text size can be selected independently. Reapply to the original APK. Device testing of the new options is pending."
           fi
           gh release view "$tag" --json isDraft,assets > release.json
           python3 - <<'PY'
