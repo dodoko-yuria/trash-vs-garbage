@@ -78,7 +78,7 @@ jobs:
           meta = {
               "version": v,
               "created_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
-              "description": "Trash Vs Garbage — Kveld 2.12.1 Brave and universal subset; local Brave 1.100.59 ARM64, Titanium 158.0.8127.107 / 159.0.8154.58 ARM64 and Obtainium 1.7.5 patches; experimental Bilibili Google Play 6.10.0 (9220200) targets and partial Russian UI localization.",
+              "description": "Trash Vs Garbage — Kveld 2.12.1 Brave and universal subset; local Brave 1.100.59 ARM64, Titanium 158.0.8127.107 / 159.0.8154.58 ARM64 and Obtainium 1.7.5 patches; experimental Bilibili Google Play 6.10.0 (9220200) targets and partial Russian UI localization; experimental Aurora Store 4.8.5 Google Play field-mask fix.",
               "download_url": f"{base}/releases/download/v{v}/patches-{v}.mpp",
               "signature_download_url": "",
           }
@@ -104,6 +104,23 @@ jobs:
           unzip -tq smoke/patched.apk
 
 
+      - name: Smoke test Aurora Store 4.8.5
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p smoke
+          curl --fail --location --retry 3 -o smoke/aurora.apk \
+            https://f-droid.org/repo/com.aurora.store_77.apk
+          echo '925f1ab362c0dab909df1329599fdcbe7b8f1191b07da4f5b270091416296c1d  smoke/aurora.apk' | sha256sum -c -
+          java -jar smoke/morphe.jar patch --patches "dist/patches-$PATCH_VERSION.mpp" \
+            --out smoke/aurora-patched.apk smoke/aurora.apk 2>&1 | tee smoke/aurora-patch.log
+          test -s smoke/aurora-patched.apk
+          if grep -Ei 'Fix Google Play API.*(failed|skipped)|failed to apply|PatchException' smoke/aurora-patch.log; then
+            exit 1
+          fi
+          grep -F '[TVG/Aurora] Replaced ItemFields.FULL' smoke/aurora-patch.log
+          unzip -tq smoke/aurora-patched.apk
+
       - name: Publish latest GitHub Release
         shell: bash
         run: |
@@ -125,6 +142,7 @@ jobs:
           ## Supported apps
           - Brave Browser 1.100.59 (ARM64): debloat, external autofill, privacy and interface patches.
           - Obtainium 1.7.5: Fix white navigation bar.
+          - Aurora Store 4.8.5 (77): Fix Google Play API (mapped fields only; live server/runtime validation pending).
           - Bilibili (Google Play) 6.10.0 (9220200): eleven BiliRoamingX-derived ports and two partial Russian localization patches; original base APK statically inspected. APK application and runtime validation pending. China and HD declarations remain experimental.
           - Titanium 158.0.8127.107 / 159.0.8154.58 (ARM64): 72 local patches, migrated fingerprints and resource IDs; runtime validation pending.
 
@@ -133,7 +151,7 @@ jobs:
           Use Clean New Tab without Hide Top Sites if using Speed Dial. Do not combine the two telemetry patches unnecessarily; native trimming and broad universal patches require separate testing. Corresponding source, upstream license and notices are included in sources-*.tar.gz.
 
           ## Validation
-          The MPP was compiled and the Obtainium patch was applied in CI. This does not certify Android runtime behavior.
+          The MPP was compiled and the Obtainium and Aurora Store patches were applied in CI. This does not certify Android runtime behavior.
           Combined Brave, Titanium and universal patches require Android runtime regression testing.
           No repackaged APKs or signing keys are distributed.
           NOTES
