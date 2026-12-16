@@ -14,7 +14,6 @@ internal object DungeonFontBundle {
     private const val BEST_TEN_OFFSET = 73786176
     private const val MULTI_ATLAS = 0x87b4
     private const val FACE_SCALE = 0xa8
-    private const val COMPACT_SCALE = 0.56f
     private const val SETTINGS_OFFSET = 316024
     private const val SETTINGS_SIZE = 272
     private const val FALLBACK_COUNT = 0x98
@@ -91,7 +90,7 @@ internal object DungeonFontBundle {
         return result
     }
 
-    fun patch(input: ByteArray, translations: Map<String, String>? = null): ByteArray {
+    fun patch(input: ByteArray, translations: Map<String, String>? = null, fontScale: Float? = null, enableCyrillic: Boolean = translations != null): ByteArray {
         require(input.size == ORIGINAL_SIZE && sha(input) == ORIGINAL_SHA) { "Unsupported Dungeon Squad Unity bundle (expected exact 1.08.12 input)" }
         val header = ByteBuffer.wrap(input)
         require(header.cstring() == "UnityFS" && header.int == 8)
@@ -130,20 +129,29 @@ internal object DungeonFontBundle {
             }
             return result
         }
-        val fontFlag = shared.offset + BEST_TEN_OFFSET + MULTI_ATLAS
-        require(read(fontFlag, 1)[0] == 0.toByte())
-        val edits = mutableListOf(Edit(fontFlag, 1, byteArrayOf(1)),
-            Edit(resources.offset, resources.size, patchSettings(read(resources.offset, resources.size))))
-        if (translations != null) {
-            // Scale the BestTen-DOT fallback itself, not the text panels or their scroll views.
+        require(fontScale == null || (fontScale.isFinite() && fontScale in 0.40f..1.00f)) { "Invalid font scale" }
+        require(translations == null || enableCyrillic) { "Russian requires Cyrillic fallback" }
+        val edits = mutableListOf<Edit>()
+        if (enableCyrillic) {
+            val fontFlag = shared.offset + BEST_TEN_OFFSET + MULTI_ATLAS
+            require(read(fontFlag, 1)[0] == 0.toByte())
+            edits.add(Edit(fontFlag, 1, byteArrayOf(1)))
+            edits.add(Edit(resources.offset, resources.size, patchSettings(read(resources.offset, resources.size))))
+        }
+        if (fontScale != null) {
             val scaleOffset = shared.offset + BEST_TEN_OFFSET + FACE_SCALE
             require(ByteBuffer.wrap(read(scaleOffset, 4)).order(ByteOrder.LITTLE_ENDIAN).float == 0.76f)
-            val scale = ByteBuffer.allocate(4).order(ByteOrder.LITTLE_ENDIAN).putFloat(COMPACT_SCALE).array()
-            edits.add(Edit(scaleOffset, 4, scale))
+            if (fontScale != 0.76f) {
+                val scale = ByteBuffer.allocate(4).order(ByteOrder.LITTLE_ENDIAN).putFloat(fontScale).array()
+                edits.add(Edit(scaleOffset, 4, scale))
+            }
+        }
+        if (translations != null) {
             for (edit in DungeonEnglishTable.edits({ start, count -> read(shared.offset + start, count) }, translations)) {
                 edits.add(Edit(shared.offset + edit.offset, edit.size, edit.bytes))
             }
         }
+        if (edits.isEmpty()) return input
         edits.sortBy { it.offset }
         require(edits.zipWithNext().all { (a,b) -> a.offset + a.size <= b.offset })
         val pieces = ArrayList<Piece>(blocks.size + 8)

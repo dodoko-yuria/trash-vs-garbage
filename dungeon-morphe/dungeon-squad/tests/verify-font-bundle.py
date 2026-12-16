@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Independent UnityFS and serialized object verification for the exact font patch."""
+import argparse
 import io
 import json
 import struct
@@ -129,43 +130,55 @@ def strings(data):
 
 
 def main():
-    dictionary = json.loads(Path(sys.argv[3]).read_text(encoding='utf-8')) if len(sys.argv) == 4 else None
-    with zipfile.ZipFile(sys.argv[1]) as apk:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("apk")
+    parser.add_argument("bundle")
+    parser.add_argument("--dictionary")
+    parser.add_argument("--fallback", action="store_true")
+    parser.add_argument("--scale", type=float)
+    args = parser.parse_args()
+    dictionary = json.loads(Path(args.dictionary).read_text(encoding="utf-8")) if args.dictionary else None
+    fallback = args.fallback or dictionary is not None
+    with zipfile.ZipFile(args.apk) as apk:
         original = bundle(apk.read('assets/bin/Data/data.unity3d'))
-    patched = bundle(Path(sys.argv[2]).read_bytes())
+    patched = bundle(Path(args.bundle).read_bytes())
     require(original.keys() == patched.keys(), "Nodes changed")
     for name, (flags, before) in original.items():
         new_flags, after = patched[name]
         require(flags == new_flags, "Node flags changed")
         if name == 'sharedassets0.assets':
-            if dictionary is None:
-                index = 73786176 + 0x87b4
-                require(before[index] == 0 and after == before[:index] + b'\x01' + before[index+1:], "Unexpected font edits")
-            else:
-                old, new = objects(before), objects(after)
-                require(old.keys() == new.keys() and len(old) == 18663, "Shared object table changed")
-                changed = set()
-                for pid, (cl, src) in old.items():
-                    new_cl, dst = new[pid]
-                    require(cl == new_cl, "Object type changed")
-                    if src == dst:
-                        continue
-                    changed.add(pid)
-                    if pid == 14538:
-                        x, y = strings(src), strings(dst)
-                        require(list(x) == list(y) and set(dictionary) == {k for k, v in x.items() if v[1]}, "Localization keys changed")
-                        for k, v in x.items():
-                            require(y[k] == [v[0], dictionary.get(k, v[1]), *v[2:]], f"Incorrect translation: {k}")
-                    elif pid == 14545:
-                        require(src[0xa8:0xac] == struct.pack('<f', 0.76), "Unexpected original face scale")
-                        expected = src[:0xa8] + struct.pack('<f', 0.56) + src[0xac:0x87b4] + b'\x01' + src[0x87b5:]
-                        require(dst == expected, "Unexpected font scale/atlas edit")
-                    elif pid == 17130:
-                        require(dst == src[:88] + struct.pack('<I', 14) + 'РУССКИЙ'.encode('utf-8') + b'\0\0' + src[100:], "Incorrect label")
-                    else:
-                        raise ValueError(f"Unexpected shared object edit: {pid}")
-                require(changed == {14538, 14545, 17130}, "Missing expected object edits")
-        elif name == 'resources.assets':
+            old, new = objects(before), objects(after)
+            require(old.keys() == new.keys() and len(old) == 18663, "Shared object table changed")
+            expected_changed = ({14538, 17130} if dictionary is not None else set())
+            if fallback or (args.scale is not None and args.scale != 0.76):
+                expected_changed.add(14545)
+            changed = set()
+            for pid, (cl, src) in old.items():
+                new_cl, dst = new[pid]
+                require(cl == new_cl, "Object type changed")
+                if src == dst:
+                    continue
+                changed.add(pid)
+                if pid == 14538 and dictionary is not None:
+                    x, y = strings(src), strings(dst)
+                    require(list(x) == list(y) and set(dictionary) == {k for k, v in x.items() if v[1]}, "Localization keys changed")
+                    for k, v in x.items():
+                        require(y[k] == [v[0], dictionary.get(k, v[1]), *v[2:]], f"Incorrect translation: {k}")
+                elif pid == 14545:
+                    expected = bytearray(src)
+                    require(src[0xa8:0xac] == struct.pack('<f', 0.76), "Unexpected original face scale")
+                    if args.scale is not None:
+                        struct.pack_into('<f', expected, 0xa8, args.scale)
+                    if fallback:
+                        require(src[0x87b4] == 0, "Unexpected original atlas flag")
+                        expected[0x87b4] = 1
+                    require(dst == expected, "Unexpected font scale/atlas edit")
+                elif pid == 17130 and dictionary is not None:
+                    require(dst == src[:88] + struct.pack('<I', 14) + 'РУССКИЙ'.encode('utf-8') + b'\0\0' + src[100:], "Incorrect label")
+                else:
+                    raise ValueError(f"Unexpected shared object edit: {pid}")
+            require(changed == expected_changed, "Missing or unexpected shared object edits")
+        elif name == 'resources.assets' and fallback:
             old, new = objects(before), objects(after)
             require(old.keys() == new.keys() and len(old) == 1318, "Object table changed")
             for pid in old:

@@ -52,19 +52,6 @@ jobs:
           set -euo pipefail
           python3 brave-morphe/scripts/prepare-kveld.py --output .combined/brave-morphe
 
-      - name: Build Dungeon Squad DocumentsProvider extension
-        shell: bash
-        run: bash .combined/brave-morphe/scripts/build-dungeon-documents.sh
-
-      - name: Validate and stage Dungeon Squad Russian dictionary
-        shell: bash
-        run: |
-          set -euo pipefail
-          bash .combined/brave-morphe/dungeon-squad/tests/test-dictionary.sh
-          python3 .combined/brave-morphe/scripts/pack-dungeon-dictionary.py \
-            .combined/brave-morphe/dungeon-squad/localization/ru.json \
-            .combined/brave-morphe/patches/src/main/resources/tvg-dungeon-squad/ru.bin
-
       - name: Build unified MPP
         shell: bash
         run: |
@@ -81,7 +68,6 @@ jobs:
             exit 1
           fi
           cp "${bundles[0]}" "dist/patches-$version.mpp"
-          python3 .combined/brave-morphe/scripts/verify-dungeon-mpp.py "dist/patches-$version.mpp"
           (cd dist && sha256sum *.mpp sources-*.tar.gz > SHA256SUMS)
           python3 - <<'PY'
           import json, os
@@ -92,7 +78,7 @@ jobs:
           meta = {
               "version": v,
               "created_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
-              "description": "Trash Vs Garbage — Kveld 2.12.1 Brave and universal subset; local Brave 1.100.59 ARM64, Titanium 158.0.8127.107 / 159.0.8154.58 ARM64 and Obtainium 1.7.5 patches; experimental Bilibili Google Play 6.10.0 (9220200) targets and partial Russian UI localization; Dungeon Squad 1.08.12 Russian language replacing English (resource-only).",
+              "description": "Trash Vs Garbage — Kveld 2.12.1 Brave and universal subset; local Brave 1.100.59 ARM64, Titanium 158.0.8127.107 / 159.0.8154.58 ARM64 and Obtainium 1.7.5 patches; experimental Bilibili Google Play 6.10.0 (9220200) targets and partial Russian UI localization.",
               "download_url": f"{base}/releases/download/v{v}/patches-{v}.mpp",
               "signature_download_url": "",
           }
@@ -140,7 +126,6 @@ jobs:
           - Brave Browser 1.100.59 (ARM64): debloat, external autofill, privacy and interface patches.
           - Obtainium 1.7.5: Fix white navigation bar.
           - Bilibili (Google Play) 6.10.0 (9220200): eleven BiliRoamingX-derived ports and two partial Russian localization patches; original base APK statically inspected. APK application and runtime validation pending. China and HD declarations remain experimental.
-          - Dungeon Squad 1.08.12: Russian replaces English, with Cyrillic fallback; optional DocumentsProvider. Exact original UnityFS required. Runtime not yet verified.
           - Titanium 158.0.8127.107 / 159.0.8154.58 (ARM64): 72 local patches, migrated fingerprints and resource IDs; runtime validation pending.
 
           Import the single MPP into Morphe Manager. Select only the patches for the original app you are patching.

@@ -33,6 +33,12 @@ fun main(args: Array<String>) {
     if (args.size == 4) {
         val source = ZipFile(args[2]).use { z -> z.getInputStream(z.getEntry("assets/bin/Data/data.unity3d")).use { it.readBytes() } }
         val output = DungeonFontBundle.patch(source, dictionary)
+        File(args[3] + ".compact").writeBytes(DungeonFontBundle.patch(source, dictionary, 0.56f))
+        File(args[3] + ".size-only").writeBytes(DungeonFontBundle.patch(source, fontScale = 0.50f))
+        check(DungeonFontBundle.patch(source, fontScale = 0.76f).contentEquals(source))
+        for (invalid in listOf(Float.NaN, 0.39f, 1.01f)) {
+            check(runCatching { DungeonFontBundle.patch(source, fontScale = invalid) }.isFailure)
+        }
         File(args[3]).writeBytes(output)
         println("UnityFS rewrite: ${source.size} -> ${output.size} bytes")
     }

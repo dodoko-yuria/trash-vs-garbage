@@ -1,0 +1,125 @@
+name: Build and release Dungeon Squad patches
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'dungeon-morphe/**'
+      - '.github/workflows/dungeon-patches.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  packages: read
+
+concurrency:
+  group: dungeon-squad-release
+  cancel-in-progress: false
+
+jobs:
+  build:
+    if: github.ref_name == 'main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      PACKAGE_TOKEN: ${{ secrets.MORPHE_PACKAGES_TOKEN }}
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '9.9.3'
+      - name: Configure credentials
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ -n "$PACKAGE_TOKEN" ]]; then
+            mkdir -p ~/.gradle
+            umask 077
+            printf 'gpr.user=%s\ngpr.key=%s\n' "$GITHUB_ACTOR" "$PACKAGE_TOKEN" >> ~/.gradle/gradle.properties
+          fi
+      - name: Validate dictionary and build SAF extension
+        shell: bash
+        run: |
+          set -euo pipefail
+          bash dungeon-morphe/dungeon-squad/tests/test-dictionary.sh
+          bash dungeon-morphe/scripts/build-dungeon-documents.sh
+          python3 dungeon-morphe/scripts/pack-dungeon-dictionary.py \
+            dungeon-morphe/dungeon-squad/localization/ru.json \
+            dungeon-morphe/patches/src/main/resources/tvg-dungeon-squad/ru.bin
+      - name: Build standalone MPP
+        shell: bash
+        run: |
+          set -euo pipefail
+          version="1.0.$GITHUB_RUN_NUMBER"
+          echo "PATCH_VERSION=$version" >> "$GITHUB_ENV"
+          mkdir -p dist
+          tar -czf "dist/dungeon-sources-$version.tar.gz" dungeon-morphe LICENSE
+          gradle -p dungeon-morphe :patches:buildAndroid -Pversion="$version" --no-daemon
+          shopt -s nullglob
+          bundles=(dungeon-morphe/patches/build/libs/*.mpp)
+          [[ "${#bundles[@]}" == 1 ]] || { echo "Expected exactly one MPP"; exit 1; }
+          cp "${bundles[0]}" "dist/dungeon-patches-$version.mpp"
+          python3 dungeon-morphe/scripts/verify-dungeon-mpp.py "dist/dungeon-patches-$version.mpp"
+          (cd dist && sha256sum *.mpp *.tar.gz > SHA256SUMS)
+          python3 - <<'PY'
+          import json, os
+          from datetime import datetime, timezone
+          from pathlib import Path
+          v = "1.0." + os.environ["GITHUB_RUN_NUMBER"]
+          base = os.environ["GITHUB_SERVER_URL"] + "/" + os.environ["GITHUB_REPOSITORY"]
+          meta = {
+              "version": v,
+              "created_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+              "description": "Dungeon Squad 1.08.12: Russian language, configurable BestTen-DOT text size and optional DocumentsProvider.",
+              "download_url": f"{base}/releases/download/dungeon-v{v}/dungeon-patches-{v}.mpp",
+              "signature_download_url": "",
+          }
+          Path("dist/patches-bundle.json").write_text(json.dumps(meta, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+          PY
+      - name: Publish independent release and update feed
+        shell: bash
+        run: |
+          set -euo pipefail
+          tag="dungeon-v$PATCH_VERSION"
+          if ! gh release view "$tag" >/dev/null 2>&1; then
+            gh release create "$tag" dist/* --target "$GITHUB_SHA" \
+              --title "Dungeon Squad Patches $PATCH_VERSION" --latest=false \
+              --notes "Independent Morphe patchset for Dungeon Squad 1.08.12. Russian language and Text size can be selected independently. Reapply to the original APK. Device testing of the new options is pending."
+          fi
+          gh release view "$tag" --json isDraft,assets > release.json
+          python3 - <<'PY'
+          import json, os
+          r = json.load(open("release.json"))
+          v = os.environ["PATCH_VERSION"]
+          expected = {f"dungeon-patches-{v}.mpp", f"dungeon-sources-{v}.tar.gz", "patches-bundle.json", "SHA256SUMS"}
+          if r["isDraft"] or not expected.issubset({a["name"] for a in r["assets"]}):
+              raise SystemExit("Incomplete versioned release; refusing to update feed")
+          PY
+          if gh release view dungeon-feed >/dev/null 2>&1; then
+            # Keep the feed monotonic even if an old workflow run is rerun.
+            mkdir -p previous
+            gh release download dungeon-feed --pattern patches-bundle.json --dir previous
+            python3 - <<'PY'
+          import json
+          from pathlib import Path
+          old = json.loads(Path("previous/patches-bundle.json").read_text())
+          new = json.loads(Path("dist/patches-bundle.json").read_text())
+          if tuple(map(int, new["version"].split("."))) < tuple(map(int, old["version"].split("."))):
+              Path("skip-feed").touch()
+          PY
+            if [[ ! -f skip-feed ]]; then
+              gh release upload dungeon-feed dist/patches-bundle.json --clobber
+            fi
+          else
+            gh release create dungeon-feed dist/patches-bundle.json --target "$GITHUB_SHA" \
+              --title "Dungeon Squad — update feed" --latest=false \
+              --notes "Stable Morphe source metadata. The manifest links to a versioned MPP release."
+          fi

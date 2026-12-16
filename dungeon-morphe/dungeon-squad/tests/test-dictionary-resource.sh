@@ -18,7 +18,9 @@ kotlinc "$source/DungeonDictionary.kt" "$source/DungeonEnglishTable.kt" "$source
     "$project/dungeon-squad/tests/DictionaryResourceTest.kt" -include-runtime -d "$tmp/test.jar"
 if [[ $# -eq 1 ]]; then
     java -Xmx128m -jar "$tmp/test.jar" "$tmp/ru.bin" "$tmp/fixture.tsv" "$1" "$tmp/patched.unity3d"
-    python3 "$project/dungeon-squad/tests/verify-font-bundle.py" "$1" "$tmp/patched.unity3d" "$dictionary"
+    python3 "$project/dungeon-squad/tests/verify-font-bundle.py" "$1" "$tmp/patched.unity3d" --dictionary "$dictionary"
+    python3 "$project/dungeon-squad/tests/verify-font-bundle.py" "$1" "$tmp/patched.unity3d.compact" --dictionary "$dictionary" --scale 0.56
+    python3 "$project/dungeon-squad/tests/verify-font-bundle.py" "$1" "$tmp/patched.unity3d.size-only" --scale 0.50
 else
     java -Xmx128m -jar "$tmp/test.jar" "$tmp/ru.bin" "$tmp/fixture.tsv"
 fi

@@ -1,6 +1,6 @@
 # Trash Vs Garbage
 
-Independent Android patch collection compatible with Morphe, derived from Kveld Patches and extended by Trash Vs Garbage. One unified MPP.
+Independent Android patch collection compatible with Morphe, derived from Kveld Patches and extended by Trash Vs Garbage. One unified MPP for the main collection; Dungeon Squad is distributed separately.
 
 | App | Target | Patches |
 | --- | --- | --- |
@@ -9,6 +9,10 @@ Independent Android patch collection compatible with Morphe, derived from Kveld 
 | Obtainium | 1.7.5 (official APK) | Fix white navigation bar (experimental) |
 | Bilibili (Google Play) | 6.10.0 (9220200, ARM64 XAPK; runtime unverified) | 11 app-specific ports and 2 Russian localization patches |
 | Universal | App-dependent | Optional Kveld patches |
+
+## Dungeon Squad
+
+[Standalone Dungeon Squad Patches](dungeon-morphe/dungeon-squad/README.md) contains Russian localization, adjustable text size and the optional DocumentsProvider. It has its own releases and update feed, and is no longer included in new unified TVG builds.
 
 ## Download and use
 
