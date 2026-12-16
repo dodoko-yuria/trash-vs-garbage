@@ -1,0 +1,60 @@
+name: Inspect Aurora Store GPlayApi
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/aurora-inspect.yml'
+permissions:
+  contents: read
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Inspect published GPlayApi 4.0.0 source
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl -fsSL --retry 2 -o gplayapi-sources.jar https://repo.maven.apache.org/maven2/com/auroraoss/gplayapi/4.0.0/gplayapi-4.0.0-sources.jar
+          python3 - <<'PY'
+          import zipfile
+          with zipfile.ZipFile('gplayapi-sources.jar') as z:
+              for n in z.namelist():
+                  if not n.endswith('.kt'):
+                      continue
+                  s = z.read(n).decode()
+                  if 'class ItemFields' in s or 'enum class AppField' in s:
+                      print('===', n, '===\n', s)
+                  elif 'x-dfe-item-field-mask' in s:
+                      print('===', n, '===')
+                      lines = s.splitlines()
+                      for i, line in enumerate(lines):
+                          if 'x-dfe-item-field-mask' in line:
+                              print('\n'.join(lines[max(0,i-15):i+16]))
+          PY
+      - name: Inspect F-Droid Aurora Store 4.8.5 bytecode
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl -fsSL --retry 2 -o aurora.apk https://f-droid.org/repo/com.aurora.store_77.apk
+          sha256sum aurora.apk
+          curl -fsSL --retry 2 -o jadx.zip https://github.com/skylot/jadx/releases/download/v1.5.2/jadx-1.5.2.zip
+          unzip -q jadx.zip -d jadx
+          chmod +x jadx/bin/jadx
+          jadx/bin/jadx --no-res --no-debug-info --output-dir decompiled aurora.apk || test -d decompiled/sources
+          python3 - <<'PY'
+          from pathlib import Path
+          for p in Path('decompiled/sources').rglob('*.java'):
+              s = p.read_text(errors='replace')
+              if 'x-dfe-item-field-mask' in s or 'No app details for package:' in s:
+                  print('===', p, '===')
+                  lines = s.splitlines()
+                  for i, line in enumerate(lines):
+                      if 'x-dfe-item-field-mask' in line or 'No app details for package:' in line:
+                          print('\n'.join(lines[max(0,i-18):i+19]))
+          PY
