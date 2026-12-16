@@ -143,7 +143,11 @@ public final class DungeonDocumentsProvider extends DocumentsProvider {
         if (!dir.isDirectory()) throw missing(id);
         File[] children=dir.listFiles();
         if (children==null) throw missing(id);
-        Arrays.sort(children,(a,b)->a.getName().compareToIgnoreCase(b.getName()));
+        Arrays.sort(children, new java.util.Comparator<File>() {
+            @Override public int compare(File a, File b) {
+                return a.getName().compareToIgnoreCase(b.getName());
+            }
+        });
         for (File child:children) {
             if (!validName(child.getName())) continue;
             String childId=id+"/"+child.getName();
