@@ -5,7 +5,7 @@ Independent Android patch collection compatible with Morphe, derived from Kveld 
 | App | Target | Patches |
 | --- | --- | --- |
 | Brave Browser | 1.100.59 ARM64 | 16 configurable debloat, privacy and UI patches |
-| Titanium Browser | 158.0.8127.107 ARM64 | Local privacy and UI patches (experimental diagnostics excluded) |
+| Titanium Browser | 158.0.8127.107 / 159.0.8154.58 / 159.0.8154.107 ARM64 | Local privacy and UI patches (experimental diagnostics excluded) |
 | Obtainium | 1.7.5 (official APK) | Fix white navigation bar (experimental) |
 | Bilibili (Google Play) | 6.10.0 (9220200, ARM64 XAPK; runtime unverified) | 11 app-specific ports and 2 Russian localization patches |
 | Universal | App-dependent | Optional Kveld patches |
@@ -92,7 +92,7 @@ To build locally: `python3 brave-morphe/scripts/prepare-kveld.py --output .combi
 
 ## Titanium Browser
 
-Targets: original Titanium 158.0.8127.107 and 159.0.8154.58 ARM64 (`io.github.jqssun.helium`). The earlier 158.0.8127.92 target is replaced, not advertised as compatible with the new fingerprints. The unified bundle retains the existing Kveld universal AMOLED patch; no duplicate Titanium AMOLED implementation. Most Titanium-specific patches are opt-in, do not depend on Brave defaults and do not modify native library contents. The search-spacing and settings-pane hotfixes are included. Static migration compares the DEX method signatures, instruction structures, register layouts and referenced resource IDs in both APKs; runtime compatibility still requires device testing.
+Targets: original Titanium 158.0.8127.107, 159.0.8154.58 and 159.0.8154.107 ARM64 (`io.github.jqssun.helium`). The earlier 158.0.8127.92 target is replaced, not advertised as compatible with the new fingerprints. The unified bundle retains the existing Kveld universal AMOLED patch; no duplicate Titanium AMOLED implementation. Most Titanium-specific patches are opt-in, do not depend on Brave defaults and do not modify native library contents. The search-spacing and settings-pane hotfixes are included. Static migration compares the DEX method signatures, instruction structures, register layouts and referenced resource IDs in both APKs; runtime compatibility still requires device testing.
 
 ### Titanium Speed Dial and password manager
 
@@ -111,3 +111,9 @@ The former `Titanium: Clean browser menu` and `Titanium: Customize settings` agg
 ### Titanium 159.0.8154.58 ARM64
 
 All 72 local Titanium patches now declare compatibility with both audited ARM64 versions. Version-specific DEX fingerprints, instruction registers and resource mappings preserve the existing patch names and options. Russian localization on 159 uses 383 Android string and 234 Chromium DataPack mappings verified against the original English resources. Unmatched, removed or already localized entries are not forcibly replaced. Compilation and the existing Obtainium smoke test do not validate patch application or runtime behavior on Titanium; Android testing is still required.
+
+### Titanium 159.0.8154.107 ARM64
+
+All 72 existing local Titanium patches retain their names, defaults, and options. The updated original APK was verified against its official SHA-256 (`87ef509d97c81625ef52df6364d4e95b3a769c8797f839a4594fc213ac6bec94`) and ZIP entry CRCs. The preference-parent fingerprint distinguishes all three supported releases. The new revision changes obfuscated DEX descriptors; Android resource IDs and the English/Russian Chromium PAKs used by the patches retain their mappings. The 159 compact menu still uses the 800dp maximum in register v3 (not the 200dp minimum). Existing validation and diagnostic messages remain intact.
+
+CI now applies a representative 32-patch profile (the reported menu, settings, privacy, localization and Speed Dial selection, with default options), checks each applied patch name, ZIP integrity, and unchanged native libraries before publishing. This is APK application testing, not Android device/runtime validation. Older ARM64 targets remain available.

@@ -914,7 +914,7 @@ private fun localizeTitaniumPreferenceBinding() {
     val textView = "Landroid/widget/TextView;"
     val args = listOf(textView, "Ljava/lang/CharSequence;")
     val target = Fingerprint(definingClass = owner, name = "x", returnType = "V",
-        parameters = listOf(if (isTitanium159()) "Ly7c;" else "Lw7c;")).method
+        parameters = listOf(if (isTitanium159()) titanium159Ref("Ly7c;", "La8c;") else "Lw7c;")).method
     val body = checkNotNull(target.implementation)
     check(body.registerCount == 10 && (target.accessFlags and 8) == 0)
     val sites = body.instructions.mapIndexedNotNull { i, op ->

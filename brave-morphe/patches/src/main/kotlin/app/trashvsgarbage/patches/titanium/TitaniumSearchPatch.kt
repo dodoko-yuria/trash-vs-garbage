@@ -29,7 +29,7 @@ import com.android.tools.smali.dexlib2.immutable.reference.ImmutableMethodRefere
 
 private const val MODEL = "Lorg/chromium/ui/modelutil/PropertyModel;"
 private const val HUB = "Lorg/chromium/chrome/browser/hub/HubToolbarView;"
-private val SEARCH get() = if (isTitanium159()) "Lrae;" else "Lw9e;"
+private val SEARCH get() = if (isTitanium159()) titanium159Ref("Lrae;", "Ltae;") else "Lw9e;"
 private const val VIEW = "Landroid/view/View;"
 
 @Suppress("unused")
@@ -53,21 +53,21 @@ val titaniumHideSearch = patch(
         if (hideTabs == true) {
             val setter = Fingerprint(
                 definingClass = MODEL, name = "o", returnType = "V",
-                parameters = listOf(if (isTitanium159()) "Lygc;" else "Lwgc;", "Z")
+                parameters = listOf(if (isTitanium159()) titanium159Ref("Lygc;", "Lahc;") else "Lwgc;", "Z")
             ).method
             val body = checkNotNull(setter.implementation)
             check(body.registerCount == 6 && (setter.accessFlags and 8) == 0)
-            val properties = classDefBy(if (isTitanium159()) "Ldb7;" else "Lw97;")
+            val properties = classDefBy(if (isTitanium159()) titanium159Ref("Ldb7;", "Lfb7;") else "Lw97;")
             check(listOf("d", "f").all { name ->
                 properties.fields.any {
-                    it.name == name && it.type == (if (isTitanium159()) "Lygc;" else "Lwgc;") && (it.accessFlags and 0x19) == 0x19
+                    it.name == name && it.type == (if (isTitanium159()) titanium159Ref("Lygc;", "Lahc;") else "Lwgc;") && (it.accessFlags and 0x19) == 0x19
                 }
             })
             // Exact Hub property objects, not arbitrary booleans in PropertyModel.
             setter.addInstructionsWithLabels(0, """
-                sget-object v0, ${if (isTitanium159()) "Ldb7;->d:Lygc;" else "Lw97;->d:Lwgc;"}
+                sget-object v0, ${if (isTitanium159()) titanium159Ref("Ldb7;->d:Lygc;", "Lfb7;->d:Lahc;") else "Lw97;->d:Lwgc;"}
                 if-eq p1, v0, :hide
-                sget-object v0, ${if (isTitanium159()) "Ldb7;->f:Lygc;" else "Lw97;->f:Lwgc;"}
+                sget-object v0, ${if (isTitanium159()) titanium159Ref("Ldb7;->f:Lygc;", "Lfb7;->f:Lahc;") else "Lw97;->f:Lwgc;"}
                 if-ne p1, v0, :original
                 :hide
                 const/4 p2, 0x0
@@ -199,20 +199,20 @@ val titaniumHideSearch = patch(
 
 /** Audited additional consumers of the 56dp search reservation. */
 private fun removeTitaniumTabSearchGap() {
-    val producer = Fingerprint(definingClass = if (isTitanium159()) "Lpog;" else "Lgng;", name = if (isTitanium159()) "i" else "d",
+    val producer = Fingerprint(definingClass = if (isTitanium159()) titanium159Ref("Lpog;", "Lrog;") else "Lgng;", name = if (isTitanium159()) "i" else "d",
         parameters = listOf("Z", "Z"), returnType = "V").method
     val code = checkNotNull(producer.implementation)
     check(code.registerCount == 4 && (producer.accessFlags and 8) == 0 &&
         code.instructions.any {
             val f = (it as? ReferenceInstruction)?.reference as? FieldReference
-            it.opcode == Opcode.IPUT_BOOLEAN && f?.definingClass == (if (isTitanium159()) "Lw3g;" else "Lr2g;") && f.name == "a"
+            it.opcode == Opcode.IPUT_BOOLEAN && f?.definingClass == (if (isTitanium159()) titanium159Ref("Lw3g;", "Ly3g;") else "Lr2g;") && f.name == "a"
         })
     producer.addInstructions(0, "const/4 p1, 0x0")
     // Both list modes and the pinned-tab binder's cached dimension.
     for ((owner, name, args, registers, result) in listOf(
-        GapSite(if (isTitanium159()) "Lxwf;" else "Ltvf;", "d", List(3) { "Ljava/lang/Object;" }, 6, 2),
-        GapSite(if (isTitanium159()) "Ljng;" else "Lamg;", "d", List(3) { "Ljava/lang/Object;" }, 15, 4),
-        GapSite(if (isTitanium159()) "Lang;" else "Lslg;", "q", emptyList(), 56, 0)
+        GapSite(if (isTitanium159()) titanium159Ref("Lxwf;", "Lzwf;") else "Ltvf;", "d", List(3) { "Ljava/lang/Object;" }, 6, 2),
+        GapSite(if (isTitanium159()) titanium159Ref("Ljng;", "Llng;") else "Lamg;", "d", List(3) { "Ljava/lang/Object;" }, 15, 4),
+        GapSite(if (isTitanium159()) titanium159Ref("Lang;", "Lcng;") else "Lslg;", "q", emptyList(), 56, 0)
     )) {
         val target = Fingerprint(definingClass = owner, name = name,
             parameters = args, returnType = "V").method
@@ -241,7 +241,7 @@ private fun removeTitaniumTabSearchGap() {
     }
     // res/cf.xml: Hub content group 0x7f010675 starts with an anonymous
     // Space (height 0x7f08047c). The alternate layout may omit it.
-    val owner = if (isTitanium159()) "Ll97;" else "Lg87;"
+    val owner = if (isTitanium159()) titanium159Ref("Ll97;", "Ln97;") else "Lg87;"
     val inflater = "Landroid/view/LayoutInflater;"
     val group = "Landroid/view/ViewGroup;"
     val target = Fingerprint(definingClass = owner, name = "d",

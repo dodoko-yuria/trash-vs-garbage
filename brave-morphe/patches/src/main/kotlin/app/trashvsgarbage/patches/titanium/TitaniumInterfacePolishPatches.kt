@@ -126,8 +126,8 @@ private val titaniumMenuVisibility = patch {
             println("[TVG/Titanium] Menu visibility: requested IDs=${selectedMenuIds.joinToString { "0x" + it.toString(16) }}, legacy actions=$selectedLegacyMenuActions (158 canonical IDs)")
             if (selectedMenuIds.isNotEmpty() || selectedLegacyMenuActions.isNotEmpty()) {
                 val v159 = isTitanium159()
-                val menu = Fingerprint(definingClass = if (v159) "Larg;" else MENU_OWNER, name = if (v159) "f" else "g",
-                    returnType = if (v159) "Laz8;" else "Lcy8;", parameters = emptyList()).method
+                val menu = Fingerprint(definingClass = if (v159) titanium159Ref("Larg;", "Lcrg;") else MENU_OWNER, name = if (v159) "f" else "g",
+                    returnType = if (v159) titanium159Ref("Laz8;", "Lcz8;") else "Lcy8;", parameters = emptyList()).method
                 check(checkNotNull(menu.implementation).registerCount == 35)
                 if (selectedLegacyMenuActions.isNotEmpty()) removeTitaniumLegacyMenuRows(menu,
                     "hideBrowsingData" in selectedLegacyMenuActions,
@@ -297,8 +297,8 @@ val titaniumReplaceIncognitoMenuIcon = patch(
     compatibleWith(titaniumCompatibility158And159)
     execute {
         val v159 = isTitanium159()
-        val incognito = Fingerprint(definingClass = if (v159) "Larg;" else MENU_OWNER, name = if (v159) "P" else "Q",
-            returnType = if (v159) "Lzy8;" else MENU_ITEM, parameters = emptyList()).method
+        val incognito = Fingerprint(definingClass = if (v159) titanium159Ref("Larg;", "Lcrg;") else MENU_OWNER, name = if (v159) "P" else "Q",
+            returnType = if (v159) titanium159Ref("Lzy8;", "Lbz8;") else MENU_ITEM, parameters = emptyList()).method
         val ib = checkNotNull(incognito.implementation)
         check(ib.registerCount == 7 && ib.instructions.any {
             (it as? NarrowLiteralInstruction)?.narrowLiteral == (if (v159) 0x7f01089c else 0x7f01088a)
@@ -616,9 +616,9 @@ val titaniumMenuHideQuickActions = patch(
 private fun removeTitaniumLegacyMenuRows(menu: MutableMethod, hideBrowsingData: Boolean,
     hidePasswords: Boolean, hideTranslate: Boolean) {
     val v159 = isTitanium159()
-    val menuOwner = if (v159) "Larg;" else MENU_OWNER
-    val menuItem = if (v159) "Lzy8;" else MENU_ITEM
-    val menuList = if (v159) "Leo8;" else MENU_LIST
+    val menuOwner = if (v159) titanium159Ref("Larg;", "Lcrg;") else MENU_OWNER
+    val menuItem = if (v159) titanium159Ref("Lzy8;", "Lbz8;") else MENU_ITEM
+    val menuList = if (v159) titanium159Ref("Leo8;", "Lgo8;") else MENU_LIST
     val appendName = if (v159) "G" else "E"
     val body = checkNotNull(menu.implementation)
     check(body.registerCount == 35)
@@ -677,14 +677,14 @@ private data class MenuProducer(val owner: String, val name: String, val args: L
  */
 private fun filterTitaniumMenuRows(menu: MutableMethod, ids: Set<Int>) {
     val v159 = isTitanium159()
-    val menuOwner = if (v159) "Larg;" else MENU_OWNER
-    val menuItem = if (v159) "Lzy8;" else MENU_ITEM
-    val keyType = if (v159) "Lahc;" else "Lygc;"
-    val propertyType = if (v159) "Lwgc;" else "Lugc;"
+    val menuOwner = if (v159) titanium159Ref("Larg;", "Lcrg;") else MENU_OWNER
+    val menuItem = if (v159) titanium159Ref("Lzy8;", "Lbz8;") else MENU_ITEM
+    val keyType = if (v159) titanium159Ref("Lahc;", "Lchc;") else "Lygc;"
+    val propertyType = if (v159) titanium159Ref("Lwgc;", "Lygc;") else "Lugc;"
     val model = "Lorg/chromium/ui/modelutil/PropertyModel;"
     val list = "Ljava/util/ArrayList;"
-    val listOwner = if (v159) "Leo8;" else "Lfn8;"
-    val modelList = if (v159) "Laz8;" else "Lcy8;"
+    val listOwner = if (v159) titanium159Ref("Leo8;", "Lgo8;") else "Lfn8;"
+    val modelList = if (v159) titanium159Ref("Laz8;", "Lcz8;") else "Lcy8;"
     val supplier = if (v159) "Lp80;" else "Lz80;"
     val itemKey = if (v159) "Ly70;" else "Li80;"
     check(classDefBy(menuItem).fields.any {
@@ -912,7 +912,7 @@ val titaniumCustomMenuCorners = patch(
             move-result-object v1
             const v2, ${if (isTitanium159()) 0x7f050187 else 0x7f050185}
             const-string v3, "SemanticColorUtils"
-            invoke-static {v1, v2, v3}, ${if (isTitanium159()) "Lk49;" else "Ll39;"}->c(Landroid/content/Context;ILjava/lang/String;)I
+            invoke-static {v1, v2, v3}, ${if (isTitanium159()) titanium159Ref("Lk49;", "Lm49;") else "Ll39;"}->c(Landroid/content/Context;ILjava/lang/String;)I
             move-result v2
             :new_shape
             new-instance v1, ${GRADIENT}

@@ -25,7 +25,7 @@ val titaniumDarkenWebsites = patch(
     compatibleWith(titaniumCompatibility158And159)
     execute {
         val target = Fingerprint(
-            definingClass = if (isTitanium159()) "Lar5;" else "Ler5;",
+            definingClass = if (isTitanium159()) titanium159Ref("Lar5;", "Lcr5;") else "Ler5;",
             name = "j",
             returnType = "Z",
             parameters = listOf("Ljava/lang/String;")
@@ -64,7 +64,7 @@ val titaniumPersistentPanels = patch(
     execute {
         val v159 = isTitanium159()
         val target = Fingerprint(
-            definingClass = if (v159) "Lcx1;" else "Lkx1;",
+            definingClass = if (v159) titanium159Ref("Lcx1;", "Lbx1;") else "Lkx1;",
             name = "A",
             returnType = "V",
             parameters = emptyList()
@@ -75,7 +75,7 @@ val titaniumPersistentPanels = patch(
         check(insns.count {
             val r = (it as? ReferenceInstruction)?.reference as? MethodReference
             it.opcode == Opcode.INVOKE_VIRTUAL &&
-                r?.definingClass == (if (v159) "Liw1;" else "Lrw1;") && r.name == "u" &&
+                r?.definingClass == (if (v159) titanium159Ref("Liw1;", "Lhw1;") else "Lrw1;") && r.name == "u" &&
                 r.returnType == "V" && r.parameterTypes.map { p -> p.toString() } == listOf("I")
         } == 1) { "Titanium browser controls constraint consumer changed" }
         val sites = insns.indices.filter { i ->
@@ -85,11 +85,11 @@ val titaniumPersistentPanels = patch(
                 val call = insns[i]
                 val ref = (call as? ReferenceInstruction)?.reference as? MethodReference
                 load.opcode == Opcode.SGET_OBJECT &&
-                    field?.definingClass == (if (v159) "Llk2;" else "Lsk2;") &&
+                    field?.definingClass == (if (v159) titanium159Ref("Llk2;", "Lkk2;") else "Lsk2;") &&
                     field.name == (if (v159) "K3" else "E3") &&
-                    field.type == (if (v159) "Lzw9;" else "Lcw9;") &&
+                    field.type == (if (v159) titanium159Ref("Lzw9;", "Lbx9;") else "Lcw9;") &&
                     call.opcode == Opcode.INVOKE_VIRTUAL &&
-                    ref?.definingClass == (if (v159) "Lzw9;" else "Lcw9;") && ref.name == "a" &&
+                    ref?.definingClass == (if (v159) titanium159Ref("Lzw9;", "Lbx9;") else "Lcw9;") && ref.name == "a" &&
                     ref.returnType == "Z" && ref.parameterTypes.isEmpty() &&
                     call is FiveRegisterInstruction && call.registerCount == 1 &&
                     (load as? OneRegisterInstruction)?.registerA == call.registerC &&

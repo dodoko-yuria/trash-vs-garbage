@@ -25,10 +25,10 @@ private const val VIEW = "Landroid/view/View;"
 private const val MARGINS = "Landroid/view/ViewGroup\$MarginLayoutParams;"
 private const val PARAMS = "Landroid/view/ViewGroup\$LayoutParams;"
 private const val RECYCLER = "Landroidx/recyclerview/widget/RecyclerView;"
-private val MAIN get() = if (isTitanium159()) "Lazd;" else "Ljyd;"
-private val DETAIL get() = if (isTitanium159()) "Lwc3;" else "Led3;"
-private val STYLE get() = if (isTitanium159()) "Ltc3;" else "Lbd3;"
-private val offsetArgs get() = listOf("Landroid/graphics/Rect;", VIEW, RECYCLER, if (isTitanium159()) "Ldxc;" else "Lwwc;")
+private val MAIN get() = if (isTitanium159()) titanium159Ref("Lazd;", "Lczd;") else "Ljyd;"
+private val DETAIL get() = if (isTitanium159()) titanium159Ref("Lwc3;", "Lvc3;") else "Led3;"
+private val STYLE get() = if (isTitanium159()) titanium159Ref("Ltc3;", "Lsc3;") else "Lbd3;"
+private val offsetArgs get() = listOf("Landroid/graphics/Rect;", VIEW, RECYCLER, if (isTitanium159()) titanium159Ref("Ldxc;", "Lfxc;") else "Lwwc;")
 private val detailArgs get() = listOf(VIEW, STYLE)
 
 /** Titanium's settings-specific decorators are instantiated by Ly6e.h.
@@ -163,7 +163,7 @@ val titaniumFullWidthSettings = patch(
             :done
             return-void
             :stock
-            invoke-static {p0, p1}, ${if (isTitanium159()) "Lzc3;" else "Lhd3;"}->b(${VIEW}${STYLE})V
+            invoke-static {p0, p1}, ${if (isTitanium159()) titanium159Ref("Lzc3;", "Lyc3;") else "Lhd3;"}->b(${VIEW}${STYLE})V
             return-void
         """.trimIndent())
         check(clazz.methods.add(helper))
@@ -173,7 +173,7 @@ val titaniumFullWidthSettings = patch(
         ).method
         val draw = Fingerprint(
             definingClass = DETAIL, name = "h", returnType = "V",
-            parameters = listOf("Landroid/graphics/Canvas;", RECYCLER, if (isTitanium159()) "Ldxc;" else "Lwwc;")
+            parameters = listOf("Landroid/graphics/Canvas;", RECYCLER, if (isTitanium159()) titanium159Ref("Ldxc;", "Lfxc;") else "Lwwc;")
         ).method
         listOf(Triple(offsets, 5, 2 to 0), Triple(draw, 10, 4 to 5)).forEach { (target, registers, expected) ->
             val impl = checkNotNull(target.implementation)
@@ -183,7 +183,7 @@ val titaniumFullWidthSettings = patch(
                 index.takeIf {
                     instruction.opcode == Opcode.INVOKE_STATIC &&
                         instruction is FiveRegisterInstruction && instruction.registerCount == 2 &&
-                        method?.definingClass == (if (isTitanium159()) "Lzc3;" else "Lhd3;") && method.name == "b" &&
+                        method?.definingClass == (if (isTitanium159()) titanium159Ref("Lzc3;", "Lyc3;") else "Lhd3;") && method.name == "b" &&
                         method.returnType == "V" &&
                         method.parameterTypes.map { it.toString() } == detailArgs
                 }
@@ -238,7 +238,7 @@ private fun flattenTitaniumSettingsRows() {
     """.trimIndent())
     check(mainClass.methods.add(helper))
     val ref = ImmutableMethodReference(MAIN, name, args, "V")
-    val drawArgs = listOf("Landroid/graphics/Canvas;", RECYCLER, if (isTitanium159()) "Ldxc;" else "Lwwc;")
+    val drawArgs = listOf("Landroid/graphics/Canvas;", RECYCLER, if (isTitanium159()) titanium159Ref("Ldxc;", "Lfxc;") else "Lwwc;")
     val main = Fingerprint(definingClass = MAIN, name = "h", returnType = "V",
         parameters = drawArgs).method
     val mb = checkNotNull(main.implementation)
@@ -264,7 +264,7 @@ private fun flattenTitaniumSettingsRows() {
         0x000a, emptySet(), emptySet(), ImmutableMethodImplementation(3,
             listOf(ImmutableInstruction10x(Opcode.RETURN_VOID)), emptyList(), emptyList())))
     detailHelper.addInstructionsWithLabels(0, """
-        invoke-static {p0, p1}, ${if (isTitanium159()) "Lzc3;" else "Lhd3;"}->a($VIEW$STYLE)V
+        invoke-static {p0, p1}, ${if (isTitanium159()) titanium159Ref("Lzc3;", "Lyc3;") else "Lhd3;"}->a($VIEW$STYLE)V
         invoke-virtual {p0}, $VIEW->getBackground()$drawable
         move-result-object v0
         invoke-static {p0, v0}, $MAIN->$name($VIEW$drawable)V
@@ -278,7 +278,7 @@ private fun flattenTitaniumSettingsRows() {
     val detailSites = db.instructions.mapIndexedNotNull { i, op ->
         val r = (op as? ReferenceInstruction)?.reference as? MethodReference
         i.takeIf { op.opcode == Opcode.INVOKE_STATIC && op is FiveRegisterInstruction &&
-            r?.definingClass == (if (isTitanium159()) "Lzc3;" else "Lhd3;") && r.name == "a" && r.returnType == "V" &&
+            r?.definingClass == (if (isTitanium159()) titanium159Ref("Lzc3;", "Lyc3;") else "Lhd3;") && r.name == "a" && r.returnType == "V" &&
             r.parameterTypes.map { it.toString() } == detailArgs }
     }
     check(detailSites.size == 2) { "Titanium detail settings background sites changed" }

@@ -154,20 +154,20 @@ val titaniumImproveSpeedDial = patch(
             }
             check(margins.size == 1 && code.any {
                 val f = (it as? ReferenceInstruction)?.reference as? FieldReference
-                f?.definingClass == (if (isTitanium159()) "Lor9;" else "Lqq9;") && f.name == "c" && f.type == VIEW
+                f?.definingClass == (if (isTitanium159()) titanium159Ref("Lor9;", "Lqr9;") else "Lqq9;") && f.name == "c" && f.type == VIEW
             })
             m.replaceInstruction(margins.single() - 1, BuilderInstruction11n(Opcode.CONST_4, 0, 0))
 
             // Keep the measured width calculation and its existing wrap-content
             // fallback; zero just the first/last margin sources (not tile pitch).
-            val spacing = Fingerprint(definingClass = if (isTitanium159()) "Lor9;" else "Lqq9;", name = "c",
+            val spacing = Fingerprint(definingClass = if (isTitanium159()) titanium159Ref("Lor9;", "Lqr9;") else "Lqq9;", name = "c",
                 returnType = "V", parameters = emptyList()).method
             val sm = checkNotNull(spacing.implementation)
             check(sm.registerCount == 7)
             val fields = sm.instructions.mapIndexedNotNull { j, op ->
                 val f = (op as? ReferenceInstruction)?.reference as? FieldReference
                 val r = op as? TwoRegisterInstruction
-                if (op.opcode == Opcode.IGET && f?.definingClass == (if (isTitanium159()) "Lor9;" else "Lqq9;") &&
+                if (op.opcode == Opcode.IGET && f?.definingClass == (if (isTitanium159()) titanium159Ref("Lor9;", "Lqr9;") else "Lqq9;") &&
                     f.type == "I" && f.name in setOf("g", "h", "q") &&
                     r?.registerA == 0 && r.registerB == 6) j to f.name else null
             }
@@ -304,7 +304,7 @@ private fun flattenTitaniumSpeedDial(clearStrip: Boolean, clearTiles: Boolean) {
     """.trimIndent())
 
     // The Add tile factory replaces that same decorative circle after inflation.
-    val add = Fingerprint(definingClass = if (isTitanium159()) "Lv21;" else "Li31;", name = "a", returnType = VIEW,
+    val add = Fingerprint(definingClass = if (isTitanium159()) titanium159Ref("Lv21;", "Lu21;") else "Li31;", name = "a", returnType = VIEW,
         parameters = listOf("Landroid/view/ViewGroup;")).method
     val ab = checkNotNull(add.implementation)
     check(ab.registerCount == 4 && ab.instructions.any {
@@ -323,7 +323,7 @@ private fun flattenTitaniumSpeedDial(clearStrip: Boolean, clearTiles: Boolean) {
     // Tile binder installs a two-layer background: layer 0 is stock theme
     // feedback; layer 1 is the ColorDrawable state list with a resting fill.
     // Keep the first layer and discard only that second permanent fill.
-    val owner = if (isTitanium159()) "Lhr9;" else "Ljq9;"
+    val owner = if (isTitanium159()) titanium159Ref("Lhr9;", "Ljr9;") else "Ljq9;"
     val binder = Fingerprint(definingClass = owner, name = "d", returnType = "V",
         parameters = List(3) { "Ljava/lang/Object;" }).method
     val bb = checkNotNull(binder.implementation)
@@ -335,7 +335,7 @@ private fun flattenTitaniumSpeedDial(clearStrip: Boolean, clearTiles: Boolean) {
             r.name == "setBackground" && r.parameterTypes.map { it.toString() } == listOf(drawable)
     }
     val prev = (bb.instructions[site - 2] as? ReferenceInstruction)?.reference as? MethodReference
-    check(prev?.definingClass == (if (isTitanium159()) "Lioa;" else "Lnoa;") && prev.name == (if (isTitanium159()) "g" else "e") &&
+    check(prev?.definingClass == (if (isTitanium159()) titanium159Ref("Lioa;", "Lkoa;") else "Lnoa;") && prev.name == (if (isTitanium159()) "g" else "e") &&
         prev.returnType == "Landroid/graphics/drawable/LayerDrawable;" &&
         bb.instructions[site - 1].opcode == Opcode.MOVE_RESULT_OBJECT)
     val clazz = mutableClassDefBy(owner)
@@ -378,7 +378,7 @@ private fun flattenTitaniumSpeedDial(clearStrip: Boolean, clearTiles: Boolean) {
  * Reduce the final integer before the audited MarginLayoutParams write,
  * rather than changing either dimension globally or truncating the sum. */
 private fun reduceTitanium159ShortcutTop(reduceDp: Int) {
-    val owner = "Llr9;"
+    val owner = titanium159Ref("Llr9;", "Lnr9;")
     val target = Fingerprint(definingClass = owner, name = "a", returnType = "V",
         parameters = listOf("I")).method
     val body = checkNotNull(target.implementation)

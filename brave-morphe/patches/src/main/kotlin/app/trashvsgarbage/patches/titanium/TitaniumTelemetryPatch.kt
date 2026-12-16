@@ -23,13 +23,13 @@ val titaniumDisableTelemetry = patch(
     compatibleWith(titaniumCompatibility158And159)
     execute {
         val v159 = isTitanium159()
-        val crashOwner = if (v159) "Lcm9;" else "Ldl9;"
-        val transportOwner = if (v159) "Laa2;" else "Lja2;"
-        val requestOwner = if (v159) "Lba2;" else "Lka2;"
-        val responseOwner = if (v159) "Lca2;" else "Lla2;"
+        val crashOwner = if (v159) titanium159Ref("Lcm9;", "Lem9;") else "Ldl9;"
+        val transportOwner = if (v159) titanium159Ref("Laa2;", "Lz92;") else "Lja2;"
+        val requestOwner = if (v159) titanium159Ref("Lba2;", "Laa2;") else "Lka2;"
+        val responseOwner = if (v159) titanium159Ref("Lca2;", "Lba2;") else "Lla2;"
         val key = "Chrome.Privacy.UsageAndCrashReportingPermittedByUser"
         val consent = Fingerprint(
-            definingClass = if (v159) "Lgdc;" else "Ledc;", name = "c", returnType = "Z",
+            definingClass = if (v159) titanium159Ref("Lgdc;", "Lidc;") else "Ledc;", name = "c", returnType = "Z",
             parameters = emptyList(), strings = listOf(key)
         ).method
         check(checkNotNull(consent.implementation).registerCount == 3 && (consent.accessFlags and 8) == 0)
@@ -93,7 +93,7 @@ val titaniumDisableTelemetry = patch(
         """.trimIndent())
 
         val deliveryMetrics = Fingerprint(
-            definingClass = if (v159) "Ltk9;" else "Luj9;", name = "a", returnType = "Z", parameters = emptyList(),
+            definingClass = if (v159) titanium159Ref("Ltk9;", "Lvk9;") else "Luj9;", name = "a", returnType = "Z", parameters = emptyList(),
             strings = listOf("delivery_metrics_exported_to_big_query_enabled")
         ).method
         check(checkNotNull(deliveryMetrics.implementation).registerCount == 6 &&

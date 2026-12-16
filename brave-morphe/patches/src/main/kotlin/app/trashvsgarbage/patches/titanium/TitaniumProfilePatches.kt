@@ -53,7 +53,7 @@ val titaniumDisableTranslate = patch(
     dependsOn(titaniumSharedProfileDefaults)
     execute {
         val gate = Fingerprint(
-            definingClass = if (isTitanium159()) "Lmph;" else "Leoh;", name = "d", returnType = "Z",
+            definingClass = if (isTitanium159()) titanium159Ref("Lmph;", "Loph;") else "Leoh;", name = "d", returnType = "Z",
             parameters = listOf("Lorg/chromium/chrome/browser/tab/Tab;"),
             strings = listOf("translate.enabled")
         ).method
@@ -125,7 +125,7 @@ private fun applyTitaniumProfileDefaults(name: String, values: List<Pair<String,
         parameters = emptyList()).method
     check(checkNotNull(otr.implementation).registerCount == 1 &&
         checkNotNull(alive.implementation).registerCount == 5)
-    val profileGetter = if (isTitanium159()) "Lj4i;" else "Lo2i;"
+    val profileGetter = if (isTitanium159()) titanium159Ref("Lj4i;", "Ll4i;") else "Lo2i;"
     val getter = Fingerprint(definingClass = profileGetter, name = "b", returnType = PREFS,
         parameters = listOf("Lorg/chromium/content_public/browser/BrowserContextHandle;")).method
     check(checkNotNull(getter.implementation).registerCount == 2 && (getter.accessFlags and 8) != 0)
@@ -183,8 +183,8 @@ private fun applyTitaniumProfileDefaults(name: String, values: List<Pair<String,
  * Chained wrappers let independent future key filters coexist. */
 internal fun hideTitaniumPreferences(suffix: String, keys: List<String>, mainSettingsOnly: Boolean = false) {
     val v159 = isTitanium159()
-    val adapter = if (v159) "Ll7c;" else "Lj7c;"
-    val group = if (v159) "Lh7c;" else "Lf7c;"
+    val adapter = if (v159) titanium159Ref("Ll7c;", "Ln7c;") else "Lj7c;"
+    val group = if (v159) titanium159Ref("Lh7c;", "Lj7c;") else "Lf7c;"
     val lookupName = if (v159) "k0" else "i0"
     val pref = classDefBy(PREF)
     check(pref.fields.any { it.name == "D" && it.type == "Ljava/lang/String;" && (it.accessFlags and 1) != 0 } &&

@@ -59,11 +59,11 @@ val titaniumHideDefaultBrowser = patch(
                 val call = (insns[i] as? ReferenceInstruction)?.reference as? MethodReference
                 val key = (insns[i + 2] as? ReferenceInstruction)?.reference as? StringReference
                 insns[i - 1].opcode == Opcode.SGET_OBJECT &&
-                    field?.definingClass == (if (v159) "Llk2;" else "Lsk2;") &&
+                    field?.definingClass == (if (v159) titanium159Ref("Llk2;", "Lkk2;") else "Lsk2;") &&
                     field.name == (if (v159) "G0" else "D0") &&
-                    field.type == (if (v159) "Ls12;" else "Lb22;") &&
+                    field.type == (if (v159) titanium159Ref("Ls12;", "Lr12;") else "Lb22;") &&
                     insns[i].opcode == Opcode.INVOKE_VIRTUAL &&
-                    call?.definingClass == (if (v159) "Ls12;" else "Lb22;") && call.name == "b" &&
+                    call?.definingClass == (if (v159) titanium159Ref("Ls12;", "Lr12;") else "Lb22;") && call.name == "b" &&
                     call.returnType == "Z" && call.parameterTypes.isEmpty() &&
                     (insns[i] as FiveRegisterInstruction).registerCount == 1 &&
                     (insns[i] as FiveRegisterInstruction).registerC == 0 &&
@@ -97,7 +97,7 @@ val titaniumHideEducation = patch(
         val v159 = isTitanium159()
         val trigger = Fingerprint(
             definingClass = TRACKER, name = if (v159) "e" else "d", returnType = "Z",
-            parameters = listOf("Ljava/lang/String;", if (v159) "Lcr5;" else "Lgr5;"),
+            parameters = listOf("Ljava/lang/String;", if (v159) titanium159Ref("Lcr5;", "Ler5;") else "Lgr5;"),
             strings = listOf("InProductHelp.ShouldTriggerHelpUI.")
         ).method
         val would = Fingerprint(
@@ -160,7 +160,7 @@ val titaniumDisableSettingsTransitions = patch(
     execute {
         val target = Fingerprint(
             definingClass = SETTINGS, name = if (isTitanium159()) "r1" else "q1", returnType = "V",
-            parameters = listOf(if (isTitanium159()) "Lc01;" else "Lk01;", "Lua6;")
+            parameters = listOf(if (isTitanium159()) titanium159Ref("Lc01;", "Lb01;") else "Lk01;", titanium159Ref("Lua6;", "Lwa6;"))
         ).method
         val body = checkNotNull(target.implementation)
         check(body.registerCount == 4 && (target.accessFlags and 8) != 0)
@@ -173,7 +173,7 @@ val titaniumDisableSettingsTransitions = patch(
             val store = insns[i + 1] as? TwoRegisterInstruction ?: return@mapIndexedNotNull null
             val field = (store as? ReferenceInstruction)?.reference as? FieldReference
             if ((op as OneRegisterInstruction).registerA == 3 && store.opcode == Opcode.IPUT &&
-                store.registerA == 3 && store.registerB == 2 && field?.definingClass == (if (isTitanium159()) "Lc01;" else "Lk01;") &&
+                store.registerA == 3 && store.registerB == 2 && field?.definingClass == (if (isTitanium159()) titanium159Ref("Lc01;", "Lb01;") else "Lk01;") &&
                 field.type == "I" && field.name in setOf("b", "c", "d", "e")) i to field.name else null
         }
         check(sites.size == 8 && sites.groupingBy { it.second }.eachCount() ==
@@ -198,12 +198,12 @@ val titaniumHideSettingsHelp = patch(
     compatibleWith(titaniumCompatibility158And159)
     execute {
         val create = Fingerprint(
-            definingClass = if (isTitanium159()) "Lb9e;" else "Lg8e;", name = "b", returnType = "V",
-            parameters = listOf(MENU, if (isTitanium159()) "Lli2;" else "Lsi2;", if (isTitanium159()) "La9e;" else "Lf8e;")
+            definingClass = if (isTitanium159()) titanium159Ref("Lb9e;", "Ld9e;") else "Lg8e;", name = "b", returnType = "V",
+            parameters = listOf(MENU, if (isTitanium159()) titanium159Ref("Lli2;", "Lki2;") else "Lsi2;", if (isTitanium159()) titanium159Ref("La9e;", "Lc9e;") else "Lf8e;")
         ).method
         val prepare = Fingerprint(
-            definingClass = if (isTitanium159()) "Lb9e;" else "Lg8e;", name = "d", returnType = "V",
-            parameters = listOf(MENU, if (isTitanium159()) "La9e;" else "Lf8e;")
+            definingClass = if (isTitanium159()) titanium159Ref("Lb9e;", "Ld9e;") else "Lg8e;", name = "d", returnType = "V",
+            parameters = listOf(MENU, if (isTitanium159()) titanium159Ref("La9e;", "Lc9e;") else "Lf8e;")
         ).method
         val createBody = checkNotNull(create.implementation)
         val prepareBody = checkNotNull(prepare.implementation)
@@ -234,7 +234,7 @@ val titaniumHideSettingsHelp = patch(
 /** Keep the original OverScroller invocation and callbacks, changing only
  * its duration when its parent is the settings-specific sliding pane. */
 private fun disableTitaniumSettingsPaneMotion() {
-    val owner = if (isTitanium159()) "Lzci;" else "Lfbi;"
+    val owner = if (isTitanium159()) titanium159Ref("Lzci;", "Lbdi;") else "Lfbi;"
     val target = Fingerprint(definingClass = owner, name = "k",
         returnType = "Z", parameters = List(4) { "I" }).method
     val body = checkNotNull(target.implementation)
@@ -266,7 +266,7 @@ private fun disableTitaniumSettingsPaneMotion() {
             listOf(ImmutableInstruction11x(Opcode.RETURN, 3)), emptyList(), emptyList())))
     helper.addInstructionsWithLabels(0, """
         iget-object v0, p0, ${owner}->v:Landroid/view/ViewGroup;
-        instance-of v1, v0, ${if (isTitanium159()) "Lbue;" else "Lgte;"}
+        instance-of v1, v0, ${if (isTitanium159()) titanium159Ref("Lbue;", "Ldue;") else "Lgte;"}
         if-eqz v1, :original
         const v1, ${if (isTitanium159()) 0x7f010a03 else 0x7f0109f1}
         invoke-virtual {v0, v1}, Landroid/view/View;->findViewById(I)Landroid/view/View;
@@ -289,13 +289,13 @@ private fun disableTitaniumSettingsPaneMotion() {
  * Do not reorder transactions in other uses of the generic header class. */
 private fun synchronizeTitaniumSettingsHeader() {
     val v159 = isTitanium159()
-    val owner = if (v159) "Lp7c;" else "Ln7c;"
-    val tx = if (v159) "Lc01;" else "Lk01;"
-    val pane = if (v159) "Lbue;" else "Lgte;"
-    val manager = "Lec6;"
-    val host = "Lya6;"
+    val owner = if (v159) titanium159Ref("Lp7c;", "Lr7c;") else "Ln7c;"
+    val tx = if (v159) titanium159Ref("Lc01;", "Lb01;") else "Lk01;"
+    val pane = if (v159) titanium159Ref("Lbue;", "Ldue;") else "Lgte;"
+    val manager = titanium159Ref("Lec6;", "Lgc6;")
+    val host = titanium159Ref("Lya6;", "Lab6;")
     val target = Fingerprint(definingClass = owner, name = if (v159) "w" else "x", returnType = "Z",
-        parameters = listOf(if (v159) "Le7c;" else "Lc7c;", "Landroidx/preference/Preference;")).method
+        parameters = listOf(if (v159) titanium159Ref("Le7c;", "Lg7c;") else "Lc7c;", "Landroidx/preference/Preference;")).method
     val body = checkNotNull(target.implementation)
     check(body.registerCount == 10)
     val insns = body.instructions
@@ -307,7 +307,7 @@ private fun synchronizeTitaniumSettingsHeader() {
     }
     val opens = calls(pane, "n", emptyList())
     val commits = calls(tx, "f", emptyList())
-    val replacements = calls(tx, "k", listOf("I", "Lua6;", "Ljava/lang/String;"))
+    val replacements = calls(tx, "k", listOf("I", titanium159Ref("Lua6;", "Lwa6;"), "Ljava/lang/String;"))
     check(opens.size == 1 && commits.size == 2 && replacements.size == 2)
     val i = opens.single()
     val j = commits.first()
@@ -357,27 +357,27 @@ private fun synchronizeTitaniumSettingsHeader() {
         move-result-object v0
         if-eqz v0, :stock
         invoke-virtual {p0}, ${tx}->f()V
-        iget-object v0, p0, ${tx}->r:Lec6;
+        iget-object v0, p0, ${tx}->r:${manager}
         if-eqz v0, :open
-        iget-boolean v1, v0, Lec6;->b:Z
+        iget-boolean v1, v0, ${manager}->b:Z
         if-nez v1, :open
-        iget-object v1, v0, Lec6;->x:Lya6;
+        iget-object v1, v0, ${manager}->x:${host}
         if-eqz v1, :open
-        iget-boolean v2, v0, Lec6;->K:Z
+        iget-boolean v2, v0, ${manager}->K:Z
         if-nez v2, :open
-        iget-object v2, v0, Lec6;->h:${tx}
+        iget-object v2, v0, ${manager}->h:${tx}
         if-nez v2, :open
-        invoke-virtual {v0}, Lec6;->T()Z
+        invoke-virtual {v0}, ${manager}->T()Z
         move-result v2
         if-nez v2, :open
-        iget-object v1, v1, Lya6;->t:Landroid/os/Handler;
+        iget-object v1, v1, ${host}->t:Landroid/os/Handler;
         if-eqz v1, :open
         invoke-virtual {v1}, Landroid/os/Handler;->getLooper()Landroid/os/Looper;
         move-result-object v1
         invoke-static {}, Landroid/os/Looper;->myLooper()Landroid/os/Looper;
         move-result-object v2
         if-ne v1, v2, :open
-        invoke-virtual {v0}, Lec6;->F()V
+        invoke-virtual {v0}, ${manager}->F()V
         :open
         invoke-virtual {p1}, ${pane}->n()V
         return-void

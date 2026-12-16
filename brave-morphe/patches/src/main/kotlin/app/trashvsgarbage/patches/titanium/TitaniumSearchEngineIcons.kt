@@ -24,12 +24,12 @@ import com.android.tools.smali.dexlib2.writer.io.MemoryDataStore
 import com.android.tools.smali.dexlib2.writer.pool.DexPool
 import java.io.ByteArrayInputStream
 
-private val ADAPTER get() = if (isTitanium159()) "Lysd;" else "Lisd;"
+private val ADAPTER get() = if (isTitanium159()) titanium159Ref("Lysd;", "Latd;") else "Lisd;"
 private const val IMAGE = "Landroid/widget/ImageView;"
 private const val VIEW = "Landroid/view/View;"
 private const val TEXT = "Landroid/widget/TextView;"
 private const val GURL = "Lorg/chromium/url/GURL;"
-private val LOADER get() = if (isTitanium159()) "Lod8;" else "Lpc8;"
+private val LOADER get() = if (isTitanium159()) titanium159Ref("Lod8;", "Lqd8;") else "Lpc8;"
 private const val CALLBACK = "Lorg/chromium/components/favicon/LargeIconBridge\$LargeIconCallback;"
 private const val ICON_CALLBACK = "Lapp/trashvsgarbage/titanium/SearchEngineIconCallback;"
 

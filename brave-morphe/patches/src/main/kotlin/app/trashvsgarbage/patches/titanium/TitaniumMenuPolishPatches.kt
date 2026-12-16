@@ -82,7 +82,7 @@ val titaniumCompactAppMenu = patch(
         val right = alignRight != false
         val inset = rightInsetDp ?: 0
         val v159 = isTitanium159()
-        println("[TVG/Titanium] Compact menu: requested max=${width}dp, alignRight=$right, inset=${inset}dp, target=${if (v159) "159" else "158"}")
+        println("[TVG/Titanium] Compact menu: requested max=${width}dp, alignRight=$right, inset=${inset}dp, target=${titaniumTargetVersion()}")
         if (width == 800 && !right) return@execute
         val target = Fingerprint(definingClass = APP_MENU, name = "l",
             parameters = listOf("Landroid/view/ContextThemeWrapper;", VIEW, "Z",
@@ -96,7 +96,7 @@ val titaniumCompactAppMenu = patch(
             // .158 uses v1 for the maximum and v13 for the minimum.
             val maxId = if (v159) 0x7f080853 else 0x7f080843
             val maxRegister = if (v159) 3 else 1
-            val calcOwner = if (v159) "Ljwh;" else "Lwuh;"
+            val calcOwner = if (v159) titanium159Ref("Ljwh;", "Llwh;") else "Lwuh;"
             val insns = body.instructions
             val sites = target.menuCalls(RES, "getDimensionPixelSize", "I", listOf("I")).filter { i ->
                 i > 0 && i + 1 < insns.size &&
@@ -267,14 +267,14 @@ val titaniumRemoveMenuAndToolbarLines = patch(
         println("[TVG/Titanium] Separators: menu=${removeMenuDividers != false}, toolbar=${removeToolbarHairline != false}, web=${removeWebHairline != false}")
         if (removeMenuDividers != false) {
             val append = Fingerprint(definingClass = MENU_FACTORY, name = if (isTitanium159()) "p" else "o",
-                parameters = listOf(if (isTitanium159()) "Laz8;" else "Lcy8;", "I"), returnType = "V").method
+                parameters = listOf(if (isTitanium159()) titanium159Ref("Laz8;", "Lcz8;") else "Lcy8;", "I"), returnType = "V").method
             val appendArray = Fingerprint(definingClass = MENU_FACTORY, name = if (isTitanium159()) "q" else "p",
                 parameters = listOf("Ljava/util/ArrayList;"), returnType = "V").method
             check(listOf(append, appendArray).all {
                 checkNotNull(it.implementation).registerCount == 4 && (it.accessFlags and 8) != 0 &&
                     it.menuCalls(MENU_FACTORY, "d", "Lorg/chromium/ui/modelutil/PropertyModel;", listOf("I")).size == 1
             } && appendArray.hasMenuLiteral(if (isTitanium159()) 0x7f01043d else 0x7f010439))
-            check(append.menuCalls(if (isTitanium159()) "Leo8;" else "Lfn8;", if (isTitanium159()) "G" else "E", "V", listOf("Ljava/lang/Object;")).size == 1 &&
+            check(append.menuCalls(if (isTitanium159()) titanium159Ref("Leo8;", "Lgo8;") else "Lfn8;", if (isTitanium159()) "G" else "E", "V", listOf("Ljava/lang/Object;")).size == 1 &&
                 appendArray.menuCalls("Ljava/util/ArrayList;", "add", "Z", listOf("Ljava/lang/Object;")).size == 1)
             append.addInstructions(0, "return-void")
             appendArray.addInstructions(0, "return-void")
@@ -349,7 +349,7 @@ val titaniumHideTabGroups = patch(
     execute {
         println("[TVG/Titanium] Tab groups: pane=${hidePaneSwitcher != false}, actions=${hideGroupActions != false}, settings=${hideTabSettings != false}")
         if (hidePaneSwitcher != false) {
-            val binderOwner = if (isTitanium159()) "Lra7;" else "Lk97;"
+            val binderOwner = if (isTitanium159()) titanium159Ref("Lra7;", "Lta7;") else "Lk97;"
             val binder = Fingerprint(definingClass = binderOwner, name = "d",
                 parameters = List(3) { "Ljava/lang/Object;" }, returnType = "V").method
             val body = checkNotNull(binder.implementation)
@@ -398,16 +398,16 @@ val titaniumHideTabGroups = patch(
         }
 
         if (hideGroupActions != false) {
-            val main = Fingerprint(definingClass = if (isTitanium159()) "Larg;" else "Lspg;", name = if (isTitanium159()) "f" else "g",
-                parameters = emptyList(), returnType = if (isTitanium159()) "Laz8;" else "Lcy8;").method
+            val main = Fingerprint(definingClass = if (isTitanium159()) titanium159Ref("Larg;", "Lcrg;") else "Lspg;", name = if (isTitanium159()) "f" else "g",
+                parameters = emptyList(), returnType = if (isTitanium159()) titanium159Ref("Laz8;", "Lcz8;") else "Lcy8;").method
             check(checkNotNull(main.implementation).registerCount == 35)
             suppressGroupRows(main, if (isTitanium159()) listOf(0x7f010cf2, 0x7f0108a0) else listOf(0x7f010cd2, 0x7f01088e))
             // MainSettings.e2 looks up the exact "tabs" preference. Keep its
             // object for stock callbacks but omit it from the visible list.
-            for (owner in if (isTitanium159()) listOf("Ljsf;", "Lzyb;") else listOf("Lfrf;", "Lwyb;")) {
+            for (owner in if (isTitanium159()) listOf(titanium159Ref("Ljsf;", "Llsf;"), titanium159Ref("Lzyb;", "Lbzb;")) else listOf("Lfrf;", "Lwyb;")) {
                 val context = Fingerprint(definingClass = owner, name = "h",
-                    parameters = listOf(if (isTitanium159()) "Laz8;" else "Lcy8;", "Ljava/lang/Object;"), returnType = "V").method
-                suppressGroupRows(context, listOf(0x7f0100c4, 0x7f0100c6), sharedAppend = owner == "Lwyb;" || owner == "Lzyb;")
+                    parameters = listOf(if (isTitanium159()) titanium159Ref("Laz8;", "Lcz8;") else "Lcy8;", "Ljava/lang/Object;"), returnType = "V").method
+                suppressGroupRows(context, listOf(0x7f0100c4, 0x7f0100c6), sharedAppend = owner == "Lwyb;" || owner == titanium159Ref("Lzyb;", "Lbzb;"))
             }
         }
         if (hideTabSettings != false) hideTitaniumPreferences("tabGroups", listOf("tabs"), mainSettingsOnly = true)
@@ -420,7 +420,7 @@ val titaniumHideTabGroups = patch(
 private fun suppressGroupRows(target: MutableMethod, ids: List<Int>, sharedAppend: Boolean = false) {
     val body = checkNotNull(target.implementation)
     val insns = body.instructions
-    val adds = target.menuCalls(if (isTitanium159()) "Leo8;" else "Lfn8;", if (isTitanium159()) "G" else "E", "V", listOf("Ljava/lang/Object;"))
+    val adds = target.menuCalls(if (isTitanium159()) titanium159Ref("Leo8;", "Lgo8;") else "Lfn8;", if (isTitanium159()) "G" else "E", "V", listOf("Ljava/lang/Object;"))
     val sites = ids.map { id ->
         val matches = insns.indices.filter { (insns[it] as? NarrowLiteralInstruction)?.narrowLiteral == id }
         check(matches.size == 1) { "Group item ID changed: ${target.definingClass} / $id" }
@@ -429,8 +429,8 @@ private fun suppressGroupRows(target: MutableMethod, ids: List<Int>, sharedAppen
             ?: error("Group item append changed: ${target.definingClass} / $id")
         check(insns.subList(start + 1, add).any {
             val r = (it as? ReferenceInstruction)?.reference as? MethodReference
-            r?.definingClass == (if (isTitanium159()) "Lzy8;" else "Lby8;") && r.name == "<init>" ||
-                r?.definingClass == (if (isTitanium159()) "Lbn8;" else "Lbm8;") && r.name == "a" && r.returnType == (if (isTitanium159()) "Lzy8;" else "Lby8;")
+            r?.definingClass == (if (isTitanium159()) titanium159Ref("Lzy8;", "Lbz8;") else "Lby8;") && r.name == "<init>" ||
+                r?.definingClass == (if (isTitanium159()) titanium159Ref("Lbn8;", "Ldn8;") else "Lbm8;") && r.name == "a" && r.returnType == (if (isTitanium159()) titanium159Ref("Lzy8;", "Lbz8;") else "Lby8;")
         }) { "Group row construction changed" }
         add
     }
