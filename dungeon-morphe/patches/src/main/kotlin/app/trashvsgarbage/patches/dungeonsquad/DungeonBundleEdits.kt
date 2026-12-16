@@ -9,26 +9,32 @@ import app.morphe.patcher.patch.resourceFile
 // original bundle once. No two patches independently overwrite the same file.
 internal var dungeonTranslation: Map<String, String>? = null
 internal var dungeonFontScale: Float? = null
+internal var dungeonExtraTranslation = false
+internal var dungeonRussianOnly = false
 
 internal val dungeonBundleEdits = patch(default = false) {
     execute {
         dungeonTranslation = null
         dungeonFontScale = null
+        dungeonExtraTranslation = false
+        dungeonRussianOnly = false
     }
     finalize {
         val translation = dungeonTranslation
         val scale = dungeonFontScale
         try {
+            require(!dungeonRussianOnly || translation != null) { "Russian-only requires Russian localization" }
             if (translation != null || scale != null) {
                 val bundle = resourceFile("assets/bin/Data/data.unity3d")
                 if (!bundle.isFile || bundle.length() != 33095523L)
                     throw PatchException("Dungeon Squad: missing or unsupported original UnityFS bundle")
                 val modified = try {
-                    DungeonFontBundle.patch(bundle.readBytes(), translation, scale)
+                    DungeonFontBundle.patch(bundle.readBytes(), translation, scale,
+                        extraTranslation = dungeonExtraTranslation, russianOnly = dungeonRussianOnly)
                 } catch (e: Exception) {
                     throw PatchException("Dungeon Squad resource patch refused: " + e.message, e)
                 }
-                val metadata = if (translation != null)
+                val metadata = if (translation != null && dungeonExtraTranslation)
                     resourceFile("assets/bin/Data/Managed/Metadata/global-metadata.dat") else null
                 val modifiedMetadata = metadata?.let {
                     if (!it.isFile) throw PatchException("Dungeon Squad: missing IL2CPP metadata")
@@ -45,6 +51,8 @@ internal val dungeonBundleEdits = patch(default = false) {
         } finally {
             dungeonTranslation = null
             dungeonFontScale = null
+            dungeonExtraTranslation = false
+            dungeonRussianOnly = false
         }
     }
 }

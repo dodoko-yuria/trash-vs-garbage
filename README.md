@@ -2,9 +2,10 @@
 
 Independent Morphe patchset for Dungeon Squad 1.08.12, maintained on the `dungeon-squad` branch of Trash Vs Garbage.
 
-- Russian localization (4,064 translated strings)
+- Russian localization (4,064 translated strings; optional extra translation)
+- Optional Russian-only language mode
 - Configurable BestTen-DOT text size
-- Optional DocumentsProvider
+- Optional DocumentsProvider with four app-owned storage directories
 
 [Documentation](dungeon-morphe/dungeon-squad/README.md) · [Releases](https://github.com/dodoko-yuria/trash-vs-garbage/releases) · [Update feed](https://github.com/dodoko-yuria/trash-vs-garbage/releases/download/dungeon-feed/patches-bundle.json)
 

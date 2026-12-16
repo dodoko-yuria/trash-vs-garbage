@@ -26,7 +26,7 @@ internal object DungeonEnglishTable {
     }
     private fun signature(s: String) = listOf(tokens.findAll(s).map { it.value }.sorted().toList(),
         Regex("\\\\n").findAll(s).count(), s.count { it == '\n' }, s.count { it == '\t' })
-    private fun table(source: ByteArray, translations: Map<String, String>): ByteArray {
+    private fun table(source: ByteArray, translations: Map<String, String>, russianOnly: Boolean): ByteArray {
         require(source.size == TABLE_SIZE && translations.size == 4064)
         val inbuf = ByteBuffer.wrap(source).order(ByteOrder.LITTLE_ENDIAN)
         val out = ByteArrayOutputStream(source.size + 1024 * 1024)
@@ -49,7 +49,8 @@ internal object DungeonEnglishTable {
             repeat(number(1..4065)) {
                 val key = sheet + "/" + readString()
                 require(seen.add(key)) { "Duplicate source key: $key" }
-                readString() // Korean
+                val alias = if (russianOnly) translations[key] ?: "" else null
+                readString(alias?.let { value -> { _: String -> value } }) // Korean
                 readString { en ->
                     if (en.isEmpty()) { require(key == "UI/count" && key !in translations); empty++; en }
                     else {
@@ -58,30 +59,64 @@ internal object DungeonEnglishTable {
                         ru
                     }
                 }
-                repeat(3) { readString() } // Japanese, Simplified Chinese, Traditional Chinese
+                repeat(3) { readString(alias?.let { value -> { _: String -> value } }) } // Japanese and Chinese
             }
         }
         require(!inbuf.hasRemaining() && seen.size == 4065 && empty == 1 && translations.keys.all { it in seen })
         return out.toByteArray()
     }
-    fun edits(read: (Int, Int) -> ByteArray, translations: Map<String, String>): List<Edit> {
+    fun edits(read: (Int, Int) -> ByteArray, translations: Map<String, String>, extraTranslation: Boolean = true, russianOnly: Boolean = false): List<Edit> {
         val header = read(0, DATA)
         val le = ByteBuffer.wrap(header).order(ByteOrder.LITTLE_ENDIAN)
         val be = ByteBuffer.wrap(header).order(ByteOrder.BIG_ENDIAN)
         require(be.getInt(8) == 22 && be.getLong(24) == 75078672L && be.getLong(32) == DATA.toLong())
         require(le.getInt(7538) == COUNT)
-        val translated = table(read(TABLE_OFFSET, TABLE_SIZE), translations)
+        val translated = table(read(TABLE_OFFSET, TABLE_SIZE), translations, russianOnly)
         val label = read(LABEL_OFFSET, LABEL_SIZE)
         require(ByteBuffer.wrap(label).order(ByteOrder.LITTLE_ENDIAN).getInt(88) == 7 && label.copyOfRange(92,99).toString(Charsets.UTF_8) == "ENGLISH")
         val newLabel = ByteArrayOutputStream().apply { write(label, 0, 88); string("РУССКИЙ"); write(label, 100, label.size - 100) }.toByteArray()
         val replacements = listOf(
             Replacement(TABLE_ID,TABLE_OFFSET,TABLE_SIZE,translated),
             Replacement(LABEL_ID,LABEL_OFFSET,LABEL_SIZE,newLabel)
-        ) + uiReplacements(header,DATA,RECORDS,COUNT,76,read)
+        ) + (if (extraTranslation) uiReplacements(header,DATA,RECORDS,COUNT,76,read) else emptyList()) +
+            (if (russianOnly) languageButtons(header,read) else emptyList())
         return rebuild(header,DATA,RECORDS,COUNT,replacements)
     }
 
+    // Only the four confirmed GameObjects under PopupLanguage/LanguageBlock.
+    // Keep EN visible so the initial language dialog can still be completed.
+    private fun languageButtons(header: ByteArray, read: (Int, Int) -> ByteArray): List<Replacement> {
+        val targets = mapOf(4628L to "KR", 3918L to "SC", 3019L to "JA", 4318L to "TC")
+        val le = ByteBuffer.wrap(header).order(ByteOrder.LITTLE_ENDIAN)
+        val edits = mutableListOf<Replacement>()
+        for (i in 0 until COUNT) {
+            val rec = RECORDS + i * 24
+            val id = le.getLong(rec)
+            val name = targets[id] ?: continue
+            val offset = Math.toIntExact(le.getLong(rec + 8) + DATA)
+            val size = le.getInt(rec + 16)
+            require(size == 67)
+            val source = read(offset, size)
+            val objectData = ByteBuffer.wrap(source).order(ByteOrder.LITTLE_ENDIAN)
+            require(objectData.getInt(0) == 4 && objectData.getInt(56) == 2 &&
+                source.copyOfRange(60,62).toString(Charsets.UTF_8) == name && source[66] == 1.toByte())
+            source[66] = 0
+            edits.add(Replacement(id, offset, size, source))
+        }
+        require(edits.size == targets.size)
+        return edits
+    }
+
     private val ui = mapOf(
+        "FLOATING TEXT" to "ВСПЛЫВАЮЩИЙ ТЕКСТ",
+        "TypeName" to "Тип",
+        "InApp NAME" to "НАЗВАНИЕ ПОКУПКИ",
+        "DESCRIPTION ABOUT CURRENT MODE ." to "ОПИСАНИЕ ТЕКУЩЕГО РЕЖИМА.",
+        "Build 00056" to "Сборка 00056",
+        "BN 56" to "СБ 56",
+        "TEXT_ERROR" to "ОШИБКА ТЕКСТА",
+        "LONGEST RELIC'S NAME IS HERE!!!" to "НАЗВАНИЕ РЕЛИКВИИ",
+        "<color=yellow>[TITLE]\nTHIS IS TEMPERAMENT DESC</color>" to "<color=yellow>[НАЗВАНИЕ]\nОПИСАНИЕ ТЕМПЕРАМЕНТА</color>",
         "STAGE 01" to "ЭТАП 01",
         "DAY 01" to "ДЕНЬ 01",
         "DAY 1" to "ДЕНЬ 1",
@@ -233,7 +268,7 @@ internal object DungeonEnglishTable {
         }
     }
 
-    fun sceneEdits(name: String, read: (Int, Int) -> ByteArray): List<Edit> {
+    fun sceneEdits(name: String, extraTranslation: Boolean, russianOnly: Boolean, read: (Int, Int) -> ByteArray): List<Edit> {
         val layout = when (name) {
             "level0" -> intArrayOf(25160,4096,1276,84,16,4)
             "level1" -> intArrayOf(1037612,112576,2768,4537,18,7)
@@ -247,8 +282,21 @@ internal object DungeonEnglishTable {
         val le = ByteBuffer.wrap(header).order(ByteOrder.LITTLE_ENDIAN)
         require(be.getInt(8) == 22 && be.getLong(24) == size.toLong() && be.getLong(32) == data.toLong())
         require(le.getInt(records - layout[5]) == count)
-        val changes = uiReplacements(header,data,records,count,type,read)
-        require(changes.isNotEmpty())
+        val changes = if (extraTranslation) uiReplacements(header,data,records,count,type,read).toMutableList()
+            else mutableListOf<Replacement>()
+        if (extraTranslation) require(changes.isNotEmpty())
+        if (russianOnly && name == "level1") {
+            val rec = (0 until count).map { records + it * 24 }.single { le.getLong(it) == 100L }
+            val offset = Math.toIntExact(le.getLong(rec + 8) + data)
+            val size = le.getInt(rec + 16)
+            require(size == 79)
+            val source = read(offset, size)
+            val objectData = ByteBuffer.wrap(source).order(ByteOrder.LITTLE_ENDIAN)
+            require(objectData.getInt(0) == 4 && objectData.getInt(56) == 13 &&
+                source.copyOfRange(60,73).toString(Charsets.UTF_8) == "Menu_Language" && source[78] == 1.toByte())
+            source[78] = 0
+            changes.add(Replacement(100L, offset, size, source))
+        }
         return rebuild(header,data,records,count,changes)
     }
 

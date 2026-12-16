@@ -5,6 +5,7 @@ import app.morphe.patcher.patch.AppTarget
 import app.morphe.patcher.patch.Compatibility
 import app.morphe.patcher.patch.PatchException
 import app.morphe.patcher.patch.patch
+import app.morphe.patcher.patch.booleanOption
 
 // The editable JSON is compiled to UTF-8 records during the patchset build.
 private fun russianDictionary(): Map<String, String> {
@@ -16,7 +17,7 @@ private fun russianDictionary(): Map<String, String> {
 @Suppress("unused")
 val dungeonRussianLocalization = patch(
     name = "Dungeon Squad: Russian language",
-    description = "Replace English with Russian (4,064 translated strings), rename the original language button and enable Cyrillic font fallback. Text size is unchanged unless the separate Text size patch is enabled. Other four language tables are preserved; shared UI labels and loading messages are Russian in every language.",
+    description = "Replace English with Russian (4,064 translated strings), rename the original language button and enable Cyrillic font fallback. Text size is unchanged unless the separate Text size patch is enabled. Optional extra translation affects shared UI and loading messages in all languages; the four other tables remain unchanged unless Russian-only is enabled.",
     default = false,
 ) {
     compatibleWith(Compatibility(
@@ -26,7 +27,15 @@ val dungeonRussianLocalization = patch(
         targets = listOf(AppTarget(version = "1.08.12", isExperimental = true)),
     ))
     dependsOn(dungeonBundleEdits)
+    val extra = booleanOption(
+        key = "extraTranslation",
+        default = true,
+        title = "Дополнительный перевод",
+        description = "Перевод общих надписей Unity и строк IL2CPP. Эти надписи не зависят от выбранного языка.",
+        required = true,
+    )
     execute {
+        dungeonExtraTranslation = extra.value ?: true
         dungeonTranslation = try {
             russianDictionary()
         } catch (e: Exception) {

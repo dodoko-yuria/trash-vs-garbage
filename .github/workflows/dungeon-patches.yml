@@ -78,7 +78,7 @@ jobs:
           meta = {
               "version": v,
               "created_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
-              "description": "Dungeon Squad 1.08.12: Russian language, configurable BestTen-DOT text size and optional DocumentsProvider.",
+              "description": "Dungeon Squad 1.08.12: Russian language with optional extra translation, Russian-only language mode, configurable BestTen-DOT text size, four-root DocumentsProvider.",
               "download_url": f"{base}/releases/download/dungeon-v{v}/dungeon-patches-{v}.mpp",
               "signature_download_url": "",
           }

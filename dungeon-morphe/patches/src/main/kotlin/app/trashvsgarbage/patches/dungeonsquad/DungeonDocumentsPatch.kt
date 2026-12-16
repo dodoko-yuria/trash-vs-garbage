@@ -15,7 +15,7 @@ private const val ANDROID = "http://schemas.android.com/apk/res/android"
 @Suppress("unused")
 val dungeonDocumentsProvider = patch(
     name = "Dungeon Squad: Documents provider",
-    description = "Expose mod directories through SAF and game external files read-only. Experimental.",
+    description = "Expose four app-owned storage directories via SAF: android_data, android_obb, data, user_de_data. Read and write access.",
     default = false,
 ) {
     compatibleWith(Compatibility(

@@ -32,7 +32,33 @@ fun main(args: Array<String>) {
     println("Dictionary resource: 4064 entries match; malformed inputs rejected")
     if (args.size == 4) {
         val source = ZipFile(args[2]).use { z -> z.getInputStream(z.getEntry("assets/bin/Data/data.unity3d")).use { it.readBytes() } }
+        val metadata = ZipFile(args[2]).use { z -> z.getInputStream(z.getEntry("assets/bin/Data/Managed/Metadata/global-metadata.dat")).use { it.readBytes() } }
+        val newMetadata = DungeonEnglishTable.patchMetadata(metadata)
+        val oldHeader = java.nio.ByteBuffer.wrap(metadata).order(java.nio.ByteOrder.LITTLE_ENDIAN)
+        val newHeader = java.nio.ByteBuffer.wrap(newMetadata).order(java.nio.ByteOrder.LITTLE_ENDIAN)
+        val literalIds = setOf(1355,3034,3098,4019,4260,5139,6497,6609,8800)
+        val literalTable = oldHeader.getInt(8)
+        val pool = oldHeader.getInt(16)
+        val poolSize = oldHeader.getInt(20)
+        check(newHeader.getInt(16) == metadata.size)
+        check(newMetadata.copyOfRange(metadata.size, metadata.size + poolSize).contentEquals(metadata.copyOfRange(pool,pool+poolSize)))
+        for (i in 0 until oldHeader.getInt(12) / 8) {
+            val entry = literalTable + i*8
+            if (i !in literalIds) {
+                check(oldHeader.getLong(entry) == newHeader.getLong(entry))
+            } else {
+                check(newHeader.getInt(entry+4) >= poolSize)
+            }
+        }
+        val masked = newMetadata.copyOf(metadata.size)
+        for (i in literalIds) metadata.copyInto(masked, literalTable+i*8, literalTable+i*8, literalTable+i*8+8)
+        metadata.copyInto(masked,16,16,24)
+        check(masked.contentEquals(metadata))
+        println("IL2CPP: nine literal records updated; all other original bytes preserved")
         val output = DungeonFontBundle.patch(source, dictionary)
+        File(args[3] + ".basic").writeBytes(DungeonFontBundle.patch(source, dictionary, extraTranslation = false))
+        File(args[3] + ".russian-only").writeBytes(DungeonFontBundle.patch(source, dictionary, extraTranslation = false, russianOnly = true))
+        File(args[3] + ".russian-only-extra").writeBytes(DungeonFontBundle.patch(source, dictionary, russianOnly = true))
         File(args[3] + ".compact").writeBytes(DungeonFontBundle.patch(source, dictionary, 0.56f))
         File(args[3] + ".size-only").writeBytes(DungeonFontBundle.patch(source, fontScale = 0.50f))
         check(DungeonFontBundle.patch(source, fontScale = 0.76f).contentEquals(source))

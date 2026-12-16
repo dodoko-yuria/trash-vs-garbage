@@ -130,6 +130,15 @@ def strings(data):
 
 
 UI_TRANSLATIONS = {
+    "FLOATING TEXT": "ВСПЛЫВАЮЩИЙ ТЕКСТ",
+    "TypeName": "Тип",
+    "InApp NAME": "НАЗВАНИЕ ПОКУПКИ",
+    "DESCRIPTION ABOUT CURRENT MODE .": "ОПИСАНИЕ ТЕКУЩЕГО РЕЖИМА.",
+    "Build 00056": "Сборка 00056",
+    "BN 56": "СБ 56",
+    "TEXT_ERROR": "ОШИБКА ТЕКСТА",
+    "LONGEST RELIC'S NAME IS HERE!!!": "НАЗВАНИЕ РЕЛИКВИИ",
+    "<color=yellow>[TITLE]\nTHIS IS TEMPERAMENT DESC</color>": "<color=yellow>[НАЗВАНИЕ]\nОПИСАНИЕ ТЕМПЕРАМЕНТА</color>",
     "STAGE 01": "ЭТАП 01",
     "DAY 01": "ДЕНЬ 01",
     "DAY 1": "ДЕНЬ 1",
@@ -238,9 +247,13 @@ def main():
     parser.add_argument("--dictionary")
     parser.add_argument("--fallback", action="store_true")
     parser.add_argument("--scale", type=float)
+    parser.add_argument("--basic", action="store_true")
+    parser.add_argument("--russian-only", action="store_true")
     args = parser.parse_args()
     dictionary = json.loads(Path(args.dictionary).read_text(encoding="utf-8")) if args.dictionary else None
     fallback = args.fallback or dictionary is not None
+    extra = dictionary is not None and not args.basic
+    language_buttons = {4628,3918,3019,4318} if args.russian_only else set()
     with zipfile.ZipFile(args.apk) as apk:
         original = bundle(apk.read('assets/bin/Data/data.unity3d'))
     patched = bundle(Path(args.bundle).read_bytes())
@@ -254,7 +267,8 @@ def main():
             expected_changed = ({14538, 17130} if dictionary is not None else set())
             if fallback or (args.scale is not None and args.scale != 0.76):
                 expected_changed.add(14545)
-            if dictionary is not None:
+            expected_changed.update(language_buttons)
+            if extra:
                 expected_changed.update(pid for pid, (cl, src) in old.items() if cl == 114 and expected_ui(src) != src)
             changed = set()
             for pid, (cl, src) in old.items():
@@ -267,7 +281,9 @@ def main():
                     x, y = strings(src), strings(dst)
                     require(list(x) == list(y) and set(dictionary) == {k for k, v in x.items() if v[1]}, "Localization keys changed")
                     for k, v in x.items():
-                        require(y[k] == [v[0], dictionary.get(k, v[1]), *v[2:]], f"Incorrect translation: {k}")
+                        ru = dictionary.get(k, v[1])
+                        expected = [ru]*5 if args.russian_only else [v[0], ru, *v[2:]]
+                        require(y[k] == expected, f"Incorrect translation: {k}")
                 elif pid == 14545:
                     expected = bytearray(src)
                     require(src[0xa8:0xac] == struct.pack('<f', 0.76), "Unexpected original face scale")
@@ -279,16 +295,21 @@ def main():
                     require(dst == expected, "Unexpected font scale/atlas edit")
                 elif pid == 17130 and dictionary is not None:
                     require(dst == src[:88] + struct.pack('<I', 14) + 'РУССКИЙ'.encode('utf-8') + b'\0\0' + src[100:], "Incorrect label")
-                elif dictionary is not None and cl == 114 and expected_ui(src) != src:
+                elif pid in language_buttons:
+                    require(cl == 1 and len(src) == 67 and src[-1] == 1 and dst == src[:-1] + bytes(1), "Incorrect disabled language button")
+                elif extra and cl == 114 and expected_ui(src) != src:
                     require(dst == expected_ui(src), f"Incorrect UI translation: {pid}")
                 else:
                     raise ValueError(f"Unexpected shared object edit: {pid}")
             require(changed == expected_changed, "Missing or unexpected shared object edits")
-        elif name in ('level0', 'level1', 'level2') and dictionary is not None:
+        elif name in ('level0', 'level1', 'level2') and (extra or args.russian_only):
             old, new = objects(before), objects(after)
             require(old.keys() == new.keys(), "Scene object table changed")
             for pid, (cl, src) in old.items():
-                expected = expected_ui(src) if cl == 114 else src
+                expected = expected_ui(src) if extra and cl == 114 else src
+                if args.russian_only and name == 'level1' and pid == 100:
+                    require(cl == 1 and len(src) == 79 and src[60:73] == b'Menu_Language' and src[-1] == 1, "Wrong menu language object")
+                    expected = src[:-1] + bytes(1)
                 require(new[pid] == (cl, expected), f"Unexpected scene object edit: {name}/{pid}")
         elif name == 'resources.assets' and fallback:
             old, new = objects(before), objects(after)

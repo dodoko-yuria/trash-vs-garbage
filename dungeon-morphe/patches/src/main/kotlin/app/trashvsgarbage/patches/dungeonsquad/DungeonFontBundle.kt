@@ -90,7 +90,7 @@ internal object DungeonFontBundle {
         return result
     }
 
-    fun patch(input: ByteArray, translations: Map<String, String>? = null, fontScale: Float? = null, enableCyrillic: Boolean = translations != null): ByteArray {
+    fun patch(input: ByteArray, translations: Map<String, String>? = null, fontScale: Float? = null, enableCyrillic: Boolean = translations != null, extraTranslation: Boolean = true, russianOnly: Boolean = false): ByteArray {
         require(input.size == ORIGINAL_SIZE && sha(input) == ORIGINAL_SHA) { "Unsupported Dungeon Squad Unity bundle (expected exact 1.08.12 input)" }
         val header = ByteBuffer.wrap(input)
         require(header.cstring() == "UnityFS" && header.int == 8)
@@ -130,6 +130,7 @@ internal object DungeonFontBundle {
             return result
         }
         require(fontScale == null || (fontScale.isFinite() && fontScale in 0.40f..1.00f)) { "Invalid font scale" }
+        require(!russianOnly || translations != null) { "Russian-only requires dictionary" }
         require(translations == null || enableCyrillic) { "Russian requires Cyrillic fallback" }
         val edits = mutableListOf<Edit>()
         if (enableCyrillic) {
@@ -147,13 +148,13 @@ internal object DungeonFontBundle {
             }
         }
         if (translations != null) {
-            for (edit in DungeonEnglishTable.edits({ start, count -> read(shared.offset + start, count) }, translations)) {
+            for (edit in DungeonEnglishTable.edits({ start, count -> read(shared.offset + start, count) }, translations, extraTranslation, russianOnly)) {
                 edits.add(Edit(shared.offset + edit.offset, edit.size, edit.bytes))
             }
         }
-        if (translations != null) {
+        if (translations != null && (extraTranslation || russianOnly)) {
             for (scene in nodes.filter { it.name in setOf("level0", "level1", "level2") }) {
-                for (edit in DungeonEnglishTable.sceneEdits(scene.name) { start, count -> read(scene.offset + start, count) }) {
+                for (edit in DungeonEnglishTable.sceneEdits(scene.name, extraTranslation, russianOnly) { start, count -> read(scene.offset + start, count) }) {
                     edits.add(Edit(scene.offset + edit.offset, edit.size, edit.bytes))
                 }
             }
