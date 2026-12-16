@@ -129,6 +129,108 @@ def strings(data):
     return result
 
 
+UI_TRANSLATIONS = {
+    "STAGE 01": "ЭТАП 01",
+    "DAY 01": "ДЕНЬ 01",
+    "DAY 1": "ДЕНЬ 1",
+    "VICTORY": "ПОБЕДА",
+    "LOADING...": "ЗАГРУЗКА...",
+    "WAVE CLEAR REWARD": "НАГРАДА ЗА ВОЛНУ",
+    "EQUIPMENT SLOTS": "ЯЧЕЙКИ СНАРЯЖЕНИЯ",
+    "PLEASE BUY BATTLE PASS": "ПРИОБРЕТИТЕ БОЕВОЙ ПРОПУСК",
+    "LAST SAVED DATE": "ПОСЛЕДНЕЕ СОХРАНЕНИЕ",
+    "CHANGE FORMATION": "СМЕНИТЬ ПОСТРОЕНИЕ",
+    "SELECT HERO": "ВЫБРАТЬ ГЕРОИНЮ",
+    "SCREENSHAKE": "ТРЯСКА ЭКРАНА",
+    "AUTO SAVE CLOUD": "АВТОСОХРАНЕНИЕ В ОБЛАКО",
+    "BATTLE FX LIMIT": "ЛИМИТ БОЕВЫХ ЭФФЕКТОВ",
+    "MINIMIZE EFFECT": "УПРОСТИТЬ ЭФФЕКТЫ",
+    "DMGTEXT": "ЧИСЛА УРОНА",
+    "Purchase": "Купить",
+    "Acquired!": "Получено!",
+    "SKILL": "НАВЫК",
+    "STAT": "ХАРАКТЕРИСТИКИ",
+    "MAX": "МАКС.",
+    "EXIT": "ВЫХОД",
+    "YES": "ДА",
+    "NO": "НЕТ",
+    "NAME": "ИМЯ",
+    "ITEM NAME": "НАЗВАНИЕ ПРЕДМЕТА",
+    "MONSTER NAME": "ИМЯ МОНСТРА",
+    "MONSTER_NAME": "ИМЯ МОНСТРА",
+    "FORMATION NAME": "НАЗВАНИЕ ПОСТРОЕНИЯ",
+    "TITLE": "НАЗВАНИЕ",
+    "~ TITLE ~": "~ НАЗВАНИЕ ~",
+    "TIP": "СОВЕТ",
+    "RELIC": "РЕЛИКВИЯ",
+    "~ RELIC ~": "~ РЕЛИКВИЯ ~",
+    "Soul of Hero": "Душа героини",
+    "FORMATION": "ПОСТРОЕНИЕ",
+    "Formation": "Построение",
+    "COMMON": "ОБЫЧНЫЙ",
+    "Deploy": "Разместить",
+    "Character Stat": "Характеристики персонажа",
+    "Character Name!": "Имя персонажа!",
+    "Detail Item Name": "Название предмета",
+    "ASK REMAIN REWARD": "ОСТАВШАЯСЯ НАГРАДА",
+    "PANTIES": "ТРУСИКИ",
+    "TORTUREING": "ПЫТКИ",
+    "INFIELD GRID": "СЕТКА ПОЛЯ",
+    "STONEPLATES": "КАМЕННЫЕ ПЛИТЫ",
+    "SFX": "ЗВУКИ",
+    "BGM": "МУЗЫКА",
+    "CORRUPT HEROS": "ОСКВЕРНЁННЫЕ ГЕРОИНИ",
+    "FORMATION WEAK EFFECT": "ОСЛАБЛЕНИЕ ПОСТРОЕНИЯ",
+    "MASIN": "ТЁМНАЯ БОГИНЯ",
+    "MASIN NAME": "ИМЯ ТЁМНОЙ БОГИНИ",
+    "~ Season 0 ~": "~ Сезон 0 ~",
+    "SEASON 1 ~ FALLEN": "СЕЗОН 1 ~ ПАДШИЕ",
+    "DIFFICULT [00] 0-00": "СЛОЖНОСТЬ [00] 0-00",
+    "<sprite=0>Stat": "<sprite=0>Характеристики",
+    "Setting": "Настройки",
+    "Monster": "Монстр",
+    "Materials": "Материалы",
+    "Corrupt": "Осквернить",
+    "DarkGod": "Тёмная богиня",
+    "CHANGED MODE": "РЕЖИМ ИЗМЕНЁН",
+    "BringStone": "Путеводный камень",
+    "EXPANSION": "РАСШИРЕНИЕ",
+    "LEVEL.09": "УР.09",
+    "DMG RANGE (0)": "РАДИУС УРОНА (0)",
+    "POWER (0)": "МОЩНОСТЬ (0)",
+    "LASTING (0)": "ДЛИТЕЛЬНОСТЬ (0)",
+    "SKILL SPD (0)": "СКОРОСТЬ НАВЫКА (0)",
+    "HP (0)": "ЗДОРОВЬЕ (0)",
+    "BATCH CHARACTER": "РАЗМЕСТИТЬ ПЕРСОНАЖА",
+    "REMOVE CHARACTER": "УБРАТЬ ПЕРСОНАЖА",
+    "RESET": "СБРОС",
+    "MONSTER STONE": "КАМЕНЬ МОНСТРА",
+    "SKILL DESC": "ОПИСАНИЕ НАВЫКА",
+    "NAME Lv.00": "ИМЯ Ур.00",
+    "Lv.0": "Ур.0",
+    "Lv.0 (0000 / 0000)": "Ур.0 (0000 / 0000)",
+    "Lv.11 (000/000)": "Ур.11 (000/000)",
+    "(EXP 100/100)": "(ОПЫТ 100/100)",
+    "[Grade] ": "[Ранг] ",
+    "[ELITE SAND ASSASIN]": "[ЭЛИТНАЯ ПЕСЧАНАЯ УБИЙЦА]",
+    "[ ELITE SAND ASSASIN ]": "[ ЭЛИТНАЯ ПЕСЧАНАЯ УБИЙЦА ]",
+    "Black And White Formation Lv.00": "Чёрно-белое построение Ур.00",
+    "Equipment Test Report\n": "Отчёт об испытании снаряжения\n"
+}
+
+
+def expected_ui(source):
+    if len(source) < 96 or struct.unpack_from('<iq', source, 16) != (1, 2153):
+        return source
+    n, = struct.unpack_from('<I', source, 88)
+    if n > len(source) - 92:
+        return source
+    old = source[92:92+n].decode('utf-8', errors='replace')
+    if old not in UI_TRANSLATIONS:
+        return source
+    value = UI_TRANSLATIONS[old].encode('utf-8')
+    return source[:88] + struct.pack('<I', len(value)) + value + bytes((-len(value)) % 4) + source[92+((n+3)&~3):]
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("apk")
@@ -152,6 +254,8 @@ def main():
             expected_changed = ({14538, 17130} if dictionary is not None else set())
             if fallback or (args.scale is not None and args.scale != 0.76):
                 expected_changed.add(14545)
+            if dictionary is not None:
+                expected_changed.update(pid for pid, (cl, src) in old.items() if cl == 114 and expected_ui(src) != src)
             changed = set()
             for pid, (cl, src) in old.items():
                 new_cl, dst = new[pid]
@@ -175,9 +279,17 @@ def main():
                     require(dst == expected, "Unexpected font scale/atlas edit")
                 elif pid == 17130 and dictionary is not None:
                     require(dst == src[:88] + struct.pack('<I', 14) + 'РУССКИЙ'.encode('utf-8') + b'\0\0' + src[100:], "Incorrect label")
+                elif dictionary is not None and cl == 114 and expected_ui(src) != src:
+                    require(dst == expected_ui(src), f"Incorrect UI translation: {pid}")
                 else:
                     raise ValueError(f"Unexpected shared object edit: {pid}")
             require(changed == expected_changed, "Missing or unexpected shared object edits")
+        elif name in ('level0', 'level1', 'level2') and dictionary is not None:
+            old, new = objects(before), objects(after)
+            require(old.keys() == new.keys(), "Scene object table changed")
+            for pid, (cl, src) in old.items():
+                expected = expected_ui(src) if cl == 114 else src
+                require(new[pid] == (cl, expected), f"Unexpected scene object edit: {name}/{pid}")
         elif name == 'resources.assets' and fallback:
             old, new = objects(before), objects(after)
             require(old.keys() == new.keys() and len(old) == 1318, "Object table changed")

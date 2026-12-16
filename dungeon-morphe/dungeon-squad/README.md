@@ -26,3 +26,7 @@ bash dungeon-morphe/dungeon-squad/tests/test-dictionary-resource.sh original.apk
 ```
 
 Tests cover strict dictionary loading, original source matching, Cyrillic fallback alone, Russian alone (original scale), Russian with compact scale, font size alone and invalid scale rejection. Requires JDK, kotlinc and Python lz4. Runtime validation of the new independent options is pending. No APK, game asset or signing key is published.
+
+### Shared interface localization
+
+The Russian patch also translates pinned TextMeshPro UI defaults in sharedassets0.assets and all three scenes, and nine IL2CPP string literals. The four non-English dictionary columns remain byte-identical; common labels and loading messages are Russian regardless of selected language. Only the exact original 1.08.12 bundle and metadata are accepted. Editor assets, brand names, debug placeholders and unrelated runtime strings are not globally replaced. Device verification is still required.

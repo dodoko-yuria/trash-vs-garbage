@@ -16,7 +16,7 @@ private fun russianDictionary(): Map<String, String> {
 @Suppress("unused")
 val dungeonRussianLocalization = patch(
     name = "Dungeon Squad: Russian language",
-    description = "Replace English with Russian (4,064 translated strings), rename the original language button and enable Cyrillic font fallback. Text size is unchanged unless the separate Text size patch is enabled. Other four languages are preserved.",
+    description = "Replace English with Russian (4,064 translated strings), rename the original language button and enable Cyrillic font fallback. Text size is unchanged unless the separate Text size patch is enabled. Other four language tables are preserved; shared UI labels and loading messages are Russian in every language.",
     default = false,
 ) {
     compatibleWith(Compatibility(

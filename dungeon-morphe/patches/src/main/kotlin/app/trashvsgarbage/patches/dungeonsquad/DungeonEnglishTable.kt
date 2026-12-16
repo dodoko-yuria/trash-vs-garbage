@@ -74,20 +74,223 @@ internal object DungeonEnglishTable {
         val label = read(LABEL_OFFSET, LABEL_SIZE)
         require(ByteBuffer.wrap(label).order(ByteOrder.LITTLE_ENDIAN).getInt(88) == 7 && label.copyOfRange(92,99).toString(Charsets.UTF_8) == "ENGLISH")
         val newLabel = ByteArrayOutputStream().apply { write(label, 0, 88); string("РУССКИЙ"); write(label, 100, label.size - 100) }.toByteArray()
-        val replacements = listOf(Triple(TABLE_ID, TABLE_OFFSET, translated), Triple(LABEL_ID, LABEL_OFFSET, newLabel))
-        val sizes = listOf(TABLE_SIZE, LABEL_SIZE)
-        val growth = replacements.mapIndexed { i, t -> aligned(t.third.size, 8) - aligned(sizes[i], 8) }
-        for (i in 0 until COUNT) {
-            val rec = RECORDS + i * 24
-            val pid = le.getLong(rec); val rel = le.getLong(rec + 8); val size = le.getInt(rec + 16)
+        val replacements = listOf(
+            Replacement(TABLE_ID,TABLE_OFFSET,TABLE_SIZE,translated),
+            Replacement(LABEL_ID,LABEL_OFFSET,LABEL_SIZE,newLabel)
+        ) + uiReplacements(header,DATA,RECORDS,COUNT,76,read)
+        return rebuild(header,DATA,RECORDS,COUNT,replacements)
+    }
+
+    private val ui = mapOf(
+        "STAGE 01" to "ЭТАП 01",
+        "DAY 01" to "ДЕНЬ 01",
+        "DAY 1" to "ДЕНЬ 1",
+        "VICTORY" to "ПОБЕДА",
+        "LOADING..." to "ЗАГРУЗКА...",
+        "WAVE CLEAR REWARD" to "НАГРАДА ЗА ВОЛНУ",
+        "EQUIPMENT SLOTS" to "ЯЧЕЙКИ СНАРЯЖЕНИЯ",
+        "PLEASE BUY BATTLE PASS" to "ПРИОБРЕТИТЕ БОЕВОЙ ПРОПУСК",
+        "LAST SAVED DATE" to "ПОСЛЕДНЕЕ СОХРАНЕНИЕ",
+        "CHANGE FORMATION" to "СМЕНИТЬ ПОСТРОЕНИЕ",
+        "SELECT HERO" to "ВЫБРАТЬ ГЕРОИНЮ",
+        "SCREENSHAKE" to "ТРЯСКА ЭКРАНА",
+        "AUTO SAVE CLOUD" to "АВТОСОХРАНЕНИЕ В ОБЛАКО",
+        "BATTLE FX LIMIT" to "ЛИМИТ БОЕВЫХ ЭФФЕКТОВ",
+        "MINIMIZE EFFECT" to "УПРОСТИТЬ ЭФФЕКТЫ",
+        "DMGTEXT" to "ЧИСЛА УРОНА",
+        "Purchase" to "Купить",
+        "Acquired!" to "Получено!",
+        "SKILL" to "НАВЫК",
+        "STAT" to "ХАРАКТЕРИСТИКИ",
+        "MAX" to "МАКС.",
+        "EXIT" to "ВЫХОД",
+        "YES" to "ДА",
+        "NO" to "НЕТ",
+        "NAME" to "ИМЯ",
+        "ITEM NAME" to "НАЗВАНИЕ ПРЕДМЕТА",
+        "MONSTER NAME" to "ИМЯ МОНСТРА",
+        "MONSTER_NAME" to "ИМЯ МОНСТРА",
+        "FORMATION NAME" to "НАЗВАНИЕ ПОСТРОЕНИЯ",
+        "TITLE" to "НАЗВАНИЕ",
+        "~ TITLE ~" to "~ НАЗВАНИЕ ~",
+        "TIP" to "СОВЕТ",
+        "RELIC" to "РЕЛИКВИЯ",
+        "~ RELIC ~" to "~ РЕЛИКВИЯ ~",
+        "Soul of Hero" to "Душа героини",
+        "FORMATION" to "ПОСТРОЕНИЕ",
+        "Formation" to "Построение",
+        "COMMON" to "ОБЫЧНЫЙ",
+        "Deploy" to "Разместить",
+        "Character Stat" to "Характеристики персонажа",
+        "Character Name!" to "Имя персонажа!",
+        "Detail Item Name" to "Название предмета",
+        "ASK REMAIN REWARD" to "ОСТАВШАЯСЯ НАГРАДА",
+        "PANTIES" to "ТРУСИКИ",
+        "TORTUREING" to "ПЫТКИ",
+        "INFIELD GRID" to "СЕТКА ПОЛЯ",
+        "STONEPLATES" to "КАМЕННЫЕ ПЛИТЫ",
+        "SFX" to "ЗВУКИ",
+        "BGM" to "МУЗЫКА",
+        "CORRUPT HEROS" to "ОСКВЕРНЁННЫЕ ГЕРОИНИ",
+        "FORMATION WEAK EFFECT" to "ОСЛАБЛЕНИЕ ПОСТРОЕНИЯ",
+        "MASIN" to "ТЁМНАЯ БОГИНЯ",
+        "MASIN NAME" to "ИМЯ ТЁМНОЙ БОГИНИ",
+        "~ Season 0 ~" to "~ Сезон 0 ~",
+        "SEASON 1 ~ FALLEN" to "СЕЗОН 1 ~ ПАДШИЕ",
+        "DIFFICULT [00] 0-00" to "СЛОЖНОСТЬ [00] 0-00",
+        "<sprite=0>Stat" to "<sprite=0>Характеристики",
+        "Setting" to "Настройки",
+        "Monster" to "Монстр",
+        "Materials" to "Материалы",
+        "Corrupt" to "Осквернить",
+        "DarkGod" to "Тёмная богиня",
+        "CHANGED MODE" to "РЕЖИМ ИЗМЕНЁН",
+        "BringStone" to "Путеводный камень",
+        "EXPANSION" to "РАСШИРЕНИЕ",
+        "LEVEL.09" to "УР.09",
+        "DMG RANGE (0)" to "РАДИУС УРОНА (0)",
+        "POWER (0)" to "МОЩНОСТЬ (0)",
+        "LASTING (0)" to "ДЛИТЕЛЬНОСТЬ (0)",
+        "SKILL SPD (0)" to "СКОРОСТЬ НАВЫКА (0)",
+        "HP (0)" to "ЗДОРОВЬЕ (0)",
+        "BATCH CHARACTER" to "РАЗМЕСТИТЬ ПЕРСОНАЖА",
+        "REMOVE CHARACTER" to "УБРАТЬ ПЕРСОНАЖА",
+        "RESET" to "СБРОС",
+        "MONSTER STONE" to "КАМЕНЬ МОНСТРА",
+        "SKILL DESC" to "ОПИСАНИЕ НАВЫКА",
+        "NAME Lv.00" to "ИМЯ Ур.00",
+        "Lv.0" to "Ур.0",
+        "Lv.0 (0000 / 0000)" to "Ур.0 (0000 / 0000)",
+        "Lv.11 (000/000)" to "Ур.11 (000/000)",
+        "(EXP 100/100)" to "(ОПЫТ 100/100)",
+        "[Grade] " to "[Ранг] ",
+        "[ELITE SAND ASSASIN]" to "[ЭЛИТНАЯ ПЕСЧАНАЯ УБИЙЦА]",
+        "[ ELITE SAND ASSASIN ]" to "[ ЭЛИТНАЯ ПЕСЧАНАЯ УБИЙЦА ]",
+        "Black And White Formation Lv.00" to "Чёрно-белое построение Ур.00",
+        "Equipment Test Report\n" to "Отчёт об испытании снаряжения\n"
+    )
+    private data class Replacement(val id: Long, val offset: Int, val size: Int, val bytes: ByteArray)
+
+    private fun uiReplacements(header: ByteArray, data: Int, records: Int, count: Int, type: Int,
+        read: (Int, Int) -> ByteArray): List<Replacement> {
+        val le = ByteBuffer.wrap(header).order(ByteOrder.LITTLE_ENDIAN)
+        val result = mutableListOf<Replacement>()
+        for (i in 0 until count) {
+            val rec = records + i * 24
+            if (le.getInt(rec + 20) != type) continue
+            val offset = Math.toIntExact(le.getLong(rec + 8) + data)
+            val size = le.getInt(rec + 16)
+            require(size >= 96)
+            val source = read(offset, size)
+            val field = ByteBuffer.wrap(source).order(ByteOrder.LITTLE_ENDIAN)
+            require(field.getInt(16) == 1 && field.getLong(20) == 2153L)
+            val n = field.getInt(88)
+            require(n >= 0 && n <= size - 92 && aligned(n, 4) <= size - 92)
+            val old = source.copyOfRange(92, 92 + n).toString(Charsets.UTF_8)
+            val translated = ui[old] ?: continue
+            require(signature(old) == signature(translated)) { "UI format mismatch: $old" }
+            val end = 92 + aligned(n, 4)
+            val bytes = ByteArrayOutputStream().apply {
+                write(source, 0, 88); string(translated); write(source, end, size - end)
+            }.toByteArray()
+            result.add(Replacement(le.getLong(rec), offset, size, bytes))
+        }
+        return result
+    }
+
+    private fun rebuild(header: ByteArray, data: Int, records: Int, count: Int,
+        replacements: List<Replacement>): List<Edit> {
+        if (replacements.isEmpty()) return emptyList()
+        val le = ByteBuffer.wrap(header).order(ByteOrder.LITTLE_ENDIAN)
+        val be = ByteBuffer.wrap(header).order(ByteOrder.BIG_ENDIAN)
+        val sorted = replacements.sortedBy { it.offset }
+        require(sorted.zipWithNext().all { (a,b) -> a.offset + aligned(a.size,8) <= b.offset })
+        val byId = sorted.associateBy { it.id }
+        require(byId.size == sorted.size)
+        val growth = sorted.map { aligned(it.bytes.size,8) - aligned(it.size,8) }
+        val seen = HashSet<Long>()
+        for (i in 0 until count) {
+            val rec = records + i * 24
+            val id = le.getLong(rec); val rel = le.getLong(rec + 8)
+            val offset = rel + data
+            byId[id]?.let {
+                require(offset == it.offset.toLong() && le.getInt(rec + 16) == it.size)
+                le.putInt(rec + 16, it.bytes.size); seen.add(id)
+            }
             var shift = 0
-            replacements.forEachIndexed { index, (id, offset, bytes) ->
-                if (pid == id) { require(rel + DATA == offset.toLong() && size == sizes[index]); le.putInt(rec + 16, bytes.size) }
-                if (rel + DATA > offset) { require(rel + DATA >= offset + aligned(sizes[index], 8)); shift += growth[index] }
+            for ((j, edit) in sorted.withIndex()) {
+                if (offset > edit.offset) {
+                    require(offset >= edit.offset + aligned(edit.size,8))
+                    shift += growth[j]
+                }
             }
             le.putLong(rec + 8, rel + shift)
         }
+        require(seen.size == sorted.size)
         be.putLong(24, be.getLong(24) + growth.sum())
-        return listOf(Edit(0, DATA, header)) + replacements.mapIndexed { i, t -> Edit(t.second, aligned(sizes[i],8), t.third.copyOf(aligned(t.third.size,8))) }
+        return listOf(Edit(0,data,header)) + sorted.map {
+            Edit(it.offset, aligned(it.size,8), it.bytes.copyOf(aligned(it.bytes.size,8)))
+        }
+    }
+
+    fun sceneEdits(name: String, read: (Int, Int) -> ByteArray): List<Edit> {
+        val layout = when (name) {
+            "level0" -> intArrayOf(25160,4096,1276,84,16,4)
+            "level1" -> intArrayOf(1037612,112576,2768,4537,18,7)
+            "level2" -> intArrayOf(452324,48528,2624,1876,24,5)
+            else -> error("Unsupported scene: $name")
+        }
+        val size = layout[0]; val data = layout[1]; val records = layout[2]
+        val count = layout[3]; val type = layout[4]
+        val header = read(0,data)
+        val be = ByteBuffer.wrap(header).order(ByteOrder.BIG_ENDIAN)
+        val le = ByteBuffer.wrap(header).order(ByteOrder.LITTLE_ENDIAN)
+        require(be.getInt(8) == 22 && be.getLong(24) == size.toLong() && be.getLong(32) == data.toLong())
+        require(le.getInt(records - layout[5]) == count)
+        val changes = uiReplacements(header,data,records,count,type,read)
+        require(changes.isNotEmpty())
+        return rebuild(header,data,records,count,changes)
+    }
+
+    /** IL2CPP v31 literal pool: relocate the pool, preserving all other metadata sections. */
+    fun patchMetadata(source: ByteArray): ByteArray {
+        val digest = java.security.MessageDigest.getInstance("SHA-256").digest(source)
+            .joinToString("") { "%02x".format(it.toInt() and 255) }
+        require(source.size == 15737212 && digest == "1205518cd3c780c15425d38265eff926b6c52b600c0f3537540f4f2b88d7ee2d") {
+            "Unsupported original IL2CPP metadata"
+        }
+        val input = ByteBuffer.wrap(source).order(ByteOrder.LITTLE_ENDIAN)
+        require(input.getInt(0) == 0xFAB11BAF.toInt() && input.getInt(4) == 31)
+        val table = input.getInt(8); val tableSize = input.getInt(12)
+        val pool = input.getInt(16); val poolSize = input.getInt(20)
+        require(table == 256 && tableSize == 110512 && pool == 110768 && poolSize == 387272)
+        val literals = mapOf(
+            1355 to ("<color=red>GAME OVER</color>" to "<color=red>ПОРАЖЕНИЕ</color>"),
+            3034 to ("DAY " to "ДЕНЬ "),
+            3098 to ("Data Loading..." to "Загрузка данных..."),
+            4019 to ("GameServices Loading..." to "Загрузка игровых служб..."),
+            4260 to ("IAP Loading..." to "Загрузка покупок..."),
+            5139 to ("Loading..." to "Загрузка..."),
+            6497 to ("Resource Loading..." to "Загрузка ресурсов..."),
+            6609 to ("STAGE " to "ЭТАП "),
+            8800 to ("VICTORY" to "ПОБЕДА")
+        )
+        val bytes = ByteArrayOutputStream(poolSize + 512)
+        bytes.write(source,pool,poolSize)
+        val records = mutableListOf<Triple<Int,Int,Int>>()
+        for ((index,pair) in literals) {
+            val rec = table + index * 8
+            val n = input.getInt(rec); val at = input.getInt(rec + 4)
+            require(at >= 0 && n >= 0 && at <= poolSize - n)
+            require(source.copyOfRange(pool+at,pool+at+n).toString(Charsets.UTF_8) == pair.first)
+            val translated = pair.second.toByteArray(Charsets.UTF_8)
+            records.add(Triple(rec,translated.size,bytes.size()))
+            bytes.write(translated)
+        }
+        val output = source + bytes.toByteArray()
+        val result = ByteBuffer.wrap(output).order(ByteOrder.LITTLE_ENDIAN)
+        result.putInt(16,source.size); result.putInt(20,bytes.size())
+        for ((rec,n,at) in records) { result.putInt(rec,n); result.putInt(rec+4,at) }
+        return output
     }
 }

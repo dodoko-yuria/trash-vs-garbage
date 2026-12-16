@@ -151,6 +151,13 @@ internal object DungeonFontBundle {
                 edits.add(Edit(shared.offset + edit.offset, edit.size, edit.bytes))
             }
         }
+        if (translations != null) {
+            for (scene in nodes.filter { it.name in setOf("level0", "level1", "level2") }) {
+                for (edit in DungeonEnglishTable.sceneEdits(scene.name) { start, count -> read(scene.offset + start, count) }) {
+                    edits.add(Edit(scene.offset + edit.offset, edit.size, edit.bytes))
+                }
+            }
+        }
         if (edits.isEmpty()) return input
         edits.sortBy { it.offset }
         require(edits.zipWithNext().all { (a,b) -> a.offset + a.size <= b.offset })

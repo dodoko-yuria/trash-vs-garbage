@@ -28,7 +28,18 @@ internal val dungeonBundleEdits = patch(default = false) {
                 } catch (e: Exception) {
                     throw PatchException("Dungeon Squad resource patch refused: " + e.message, e)
                 }
+                val metadata = if (translation != null)
+                    resourceFile("assets/bin/Data/Managed/Metadata/global-metadata.dat") else null
+                val modifiedMetadata = metadata?.let {
+                    if (!it.isFile) throw PatchException("Dungeon Squad: missing IL2CPP metadata")
+                    try {
+                        DungeonEnglishTable.patchMetadata(it.readBytes())
+                    } catch (e: Exception) {
+                        throw PatchException("Dungeon Squad IL2CPP metadata refused: " + e.message, e)
+                    }
+                }
                 bundle.writeBytes(modified)
+                if (metadata != null && modifiedMetadata != null) metadata.writeBytes(modifiedMetadata)
                 println("Dungeon Squad: UnityFS edits applied; Russian=" + (translation != null) + ", font scale=" + (scale ?: 0.76f))
             }
         } finally {
