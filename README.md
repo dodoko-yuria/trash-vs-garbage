@@ -12,7 +12,7 @@ Independent Android patch collection compatible with Morphe, derived from Kveld 
 
 ## Dungeon Squad
 
-[Standalone Dungeon Squad Patches](dungeon-morphe/dungeon-squad/README.md) contains Russian localization, adjustable text size and the optional DocumentsProvider. It has its own releases and update feed, and is no longer included in new unified TVG builds.
+[Standalone Dungeon Squad Patches](https://github.com/dodoko-yuria/trash-vs-garbage/tree/dungeon-squad) contains Russian localization, adjustable text size and the optional DocumentsProvider. Its source is maintained exclusively on the `dungeon-squad` branch, with independent releases and an update feed. It is not included in the unified TVG build.
 
 ## Download and use
 
