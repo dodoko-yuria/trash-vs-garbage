@@ -1,0 +1,42 @@
+{
+  "format": 1,
+  "game": {
+    "package": "com.nexon.bluearchive",
+    "version": "1.96.484093",
+    "asset_revision_verified": false
+  },
+  "sources": {
+    "english": {
+      "repo": "arisu-archive/bluearchive-data",
+      "commit": "351ea8afd717e7eca9a5fe8c772c4c7c100de788",
+      "reported_revision": "1811",
+      "directory": "ExcelDB"
+    },
+    "russian": {
+      "repo": "Cermuxanon/MSBATranslator",
+      "commit": "369e2f4066b0318ef2316cdcef0123f600d71ce9",
+      "directory": "Translation/Mapped"
+    }
+  },
+  "tables": {
+    "LocalizeError": {
+      "source": "LocalizeErrorExcel.json",
+      "donor": "LocalizeError.json",
+      "keys": [
+        "key"
+      ],
+      "field": "en"
+    },
+    "CharacterDialogBattlePass": {
+      "source": "CharacterDialogBattlePassExcel.json",
+      "donor": "CharacterDialogBattlePass.json",
+      "keys": [
+        "battle_pass_id",
+        "costume_unique_id",
+        "group_id",
+        "display_order"
+      ],
+      "field": "localize_en"
+    }
+  }
+}
