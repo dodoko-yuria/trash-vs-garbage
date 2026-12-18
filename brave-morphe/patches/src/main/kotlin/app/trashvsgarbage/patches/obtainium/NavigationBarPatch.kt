@@ -57,7 +57,10 @@ val fixWhiteNavigationBar = patch(
             name = "Obtainium",
             packageName = "dev.imranr.obtainium",
             apkFileType = ApkFileType.APK,
-            targets = listOf(AppTarget(version = "1.7.5", isExperimental = true)),
+            targets = listOf(
+                AppTarget(version = "1.7.5", isExperimental = true),
+                AppTarget(version = "1.7.6", isExperimental = true),
+            ),
         ),
     )
     execute {

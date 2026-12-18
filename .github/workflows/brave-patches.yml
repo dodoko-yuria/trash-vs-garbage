@@ -78,31 +78,41 @@ jobs:
           meta = {
               "version": v,
               "created_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
-              "description": "Trash Vs Garbage — Kveld 2.12.1 Brave and universal subset; local Brave 1.100.59 ARM64, Titanium 158.0.8127.107 / 159.0.8154.58 / 159.0.8154.107 ARM64 and Obtainium 1.7.5 patches; experimental Bilibili Google Play 6.10.0 (9220200) targets and partial Russian UI localization; experimental Aurora Store 4.8.5 Google Play field-mask fix.",
+              "description": "Trash Vs Garbage — Kveld 2.12.1 Brave and universal subset; local Brave 1.100.59 ARM64, Titanium 158.0.8127.107 / 159.0.8154.58 / 159.0.8154.107 ARM64 and Obtainium 1.7.5 / 1.7.6 patches; experimental Bilibili Google Play 6.10.0 (9220200) targets and partial Russian UI localization; experimental Aurora Store 4.8.5 Google Play field-mask fix.",
               "download_url": f"{base}/releases/download/v{v}/patches-{v}.mpp",
               "signature_download_url": "",
           }
           Path("dist/patches-bundle.json").write_text(json.dumps(meta, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
           PY
 
-      - name: Smoke test Obtainium 1.7.5
+      - name: Smoke test Obtainium 1.7.5 and 1.7.6
         shell: bash
         run: |
           set -euo pipefail
           mkdir -p smoke
           curl --fail --location --retry 3 -o smoke/morphe.jar \
             https://github.com/MorpheApp/morphe-desktop/releases/download/v2.5.0/morphe-desktop-2.5.0-all.jar
-          curl --fail --location --retry 3 -o smoke/original.apk \
-            https://github.com/ImranR98/Obtainium/releases/download/v1.7.5/app-arm64-v8a-release.apk
-          java -jar smoke/morphe.jar patch --patches "dist/patches-$PATCH_VERSION.mpp" \
-            --out smoke/patched.apk smoke/original.apk 2>&1 | tee smoke/patch.log
-          test -s smoke/patched.apk
-          if grep -Ei 'Fix white navigation bar.*(failed|skipped)|failed to apply|PatchException' smoke/patch.log; then
-            exit 1
-          fi
-          grep -F 'Fix white navigation bar' smoke/patch.log
-          unzip -tq smoke/patched.apk
-
+          for version in 1.7.5 1.7.6; do
+            curl --fail --location --retry 3 -o "smoke/obtainium-$version.apk" \
+              "https://github.com/ImranR98/Obtainium/releases/download/v$version/app-arm64-v8a-release.apk"
+            if [[ "$version" == 1.7.6 ]]; then
+              echo '0e15ab30650e7b6ef9166e2b81cc09251009fb2430b8544c9d78fdd4819c9010  smoke/obtainium-1.7.6.apk' | sha256sum -c -
+            fi
+            java -jar smoke/morphe.jar patch --patches "dist/patches-$PATCH_VERSION.mpp" \
+              --exclusive --enable "Fix white navigation bar" --result-file "smoke/obtainium-$version.json" \
+              --out "smoke/obtainium-$version-patched.apk" "smoke/obtainium-$version.apk" 2>&1 | tee "smoke/obtainium-$version.log"
+            unzip -tq "smoke/obtainium-$version-patched.apk"
+            python3 - "$version" <<'PYTHON'
+          import json, sys
+          from pathlib import Path
+          version = sys.argv[1]
+          result = json.loads(Path(f"smoke/obtainium-{version}.json").read_text())
+          assert result["success"] and not result["failedPatches"], result
+          assert result["packageName"] == "dev.imranr.obtainium", result
+          assert result["packageVersion"] == version, result
+          assert "Fix white navigation bar" in result["appliedPatches"], result
+          PYTHON
+          done
 
       - name: Smoke test Aurora Store 4.8.5
         shell: bash
@@ -211,7 +221,7 @@ jobs:
           cat > release-notes.md <<'NOTES'
           ## Supported apps
           - Brave Browser 1.100.59 (ARM64): debloat, external autofill, privacy and interface patches.
-          - Obtainium 1.7.5: Fix white navigation bar.
+          - Obtainium 1.7.5 / 1.7.6: Fix white navigation bar.
           - Aurora Store 4.8.5 (77): Fix Google Play API (mapped fields only; live server/runtime validation pending).
           - Bilibili (Google Play) 6.10.0 (9220200): eleven BiliRoamingX-derived ports and two partial Russian localization patches; original base APK statically inspected. APK application and runtime validation pending. China and HD declarations remain experimental.
           - Titanium 158.0.8127.107 / 159.0.8154.58 / 159.0.8154.107 (ARM64): 72 local patches, migrated DEX fingerprints; runtime validation pending.

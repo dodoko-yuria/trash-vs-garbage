@@ -6,7 +6,7 @@ Independent Android patch collection compatible with Morphe, derived from Kveld 
 | --- | --- | --- |
 | Brave Browser | 1.100.59 ARM64 | 16 configurable debloat, privacy and UI patches |
 | Titanium Browser | 158.0.8127.107 / 159.0.8154.58 / 159.0.8154.107 ARM64 | Local privacy and UI patches (experimental diagnostics excluded) |
-| Obtainium | 1.7.5 (official APK) | Fix white navigation bar (experimental) |
+| Obtainium | 1.7.5 / 1.7.6 (official ARM64 APK) | Fix white navigation bar (experimental) |
 | Bilibili (Google Play) | 6.10.0 (9220200, ARM64 XAPK; runtime unverified) | 11 app-specific ports and 2 Russian localization patches |
 | Universal | App-dependent | Optional Kveld patches |
 
@@ -44,14 +44,14 @@ contrast setting is always false, including when Dart omits that value.
 It preserves the other overlay settings. It does not modify native Flutter
 libraries or rebuild Obtainium.
 
-Use the original [Obtainium 1.7.5 ARM64 APK](https://github.com/ImranR98/Obtainium/releases/download/v1.7.5/app-arm64-v8a-release.apk).
+Use the original [Obtainium 1.7.6 ARM64 APK](https://github.com/ImranR98/Obtainium/releases/download/v1.7.6/app-arm64-v8a-release.apk) or [1.7.5 ARM64 APK](https://github.com/ImranR98/Obtainium/releases/download/v1.7.5/app-arm64-v8a-release.apk).
 Do not patch an already patched APK.
 
 ## Build and release
 
 [Build and release Morphe patches](https://github.com/dodoko-yuria/trash-vs-garbage/actions/workflows/brave-patches.yml)
 runs on changes to the unified project on main, or manually. It compiles
-one MPP from the pinned Kveld source and local patches, uploads it and performs the original Obtainium patch smoke test.
+one MPP from the pinned Kveld source and local patches, performs Obtainium patch smoke tests for both supported versions and publishes the release.
 Only then does it publish a normal, latest GitHub Release with a unique
 `v1.0.<run-number>` tag, MPP, corresponding source archive, SHA256SUMS and patches-bundle.json.
 Existing tags and releases remain untouched. CI does not publish patched
@@ -78,7 +78,7 @@ components. Selecting any Brave patch enables the common defaults, including
 external autofill. Existing password data is not deleted. Sync remains an
 independent option. Tab overview transition animations are left stock in
 this version; the old implementation remains available in source. Settings
-transitions have their own opt-in patch. Obtainium is unchanged.
+transitions have their own opt-in patch.
 
 `Improve Speed Dial` is an optional appearance patch: full-width shortcut strip and smaller Add icon. Leave Kveld's Hide Top Sites option disabled to use shortcuts.
 
